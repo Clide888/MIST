@@ -1,0 +1,618 @@
+// License: GPLv3 Copyright: 2026, Kovid Goyal, <kovid at kovidgoyal.net>
+
+package vt
+
+import (
+	"fmt"
+
+	"github.com/kovidgoyal/kitty/tools/simdstring"
+)
+
+var _ = fmt.Print
+
+// The limits of kitty/vt-parser.c, where the length of an escape code is
+// limited to a quarter of the input buffer
+const (
+	max_csi_params         = 256
+	max_csi_digits         = 16
+	max_escape_code_length = 1024 * 1024 / 4
+	// The most input given to the UTF-8 decoder at once, which allocates
+	// output for all of it, C parses at most 1MB at a time
+	max_decode_size = 64 * 1024
+)
+
+const (
+	bel = 0x07
+	si  = 0x0f
+	esc = 0x1b
+)
+
+type vte_state uint8
+
+const (
+	state_normal vte_state = iota
+	state_esc
+	state_csi
+	state_osc
+	state_dcs
+	state_apc
+	state_pm
+	state_sos
+)
+
+// As in the error messages of kitty/vt-parser.c
+func (s vte_state) String() string {
+	switch s {
+	case state_normal:
+		return "VTE_NORMAL"
+	case state_esc:
+		return "VTE_ESC"
+	case state_csi:
+		return "VTE_CSI"
+	case state_osc:
+		return "VTE_OSC"
+	case state_dcs:
+		return "VTE_DCS"
+	case state_apc:
+		return "VTE_APC"
+	case state_pm:
+		return "VTE_PM"
+	case state_sos:
+		return "VTE_SOS"
+	}
+	return fmt.Sprintf("VTE_0x%x", uint8(s))
+}
+
+type csi_parse_state uint8
+
+const (
+	csi_start csi_parse_state = iota
+	csi_body
+	csi_post_secondary
+)
+
+type parsed_csi struct {
+	primary, secondary, trailer byte
+	state                       csi_parse_state
+	num_params, num_digits      uint
+	is_valid                    bool
+	accumulator                 uint64
+	mult                        int64
+	// The number of bytes of the code seen so far
+	length       int
+	params       [max_csi_params]int32
+	is_sub_param [max_csi_params / 64]uint64
+}
+
+func (c *parsed_csi) reset() {
+	// params only has to be valid up to num_params
+	c.primary, c.secondary, c.trailer = 0, 0, 0
+	c.state = csi_start
+	c.num_params, c.num_digits = 0, 0
+	c.is_valid = false
+	c.accumulator = 0
+	c.mult = 1
+	c.length = 0
+	c.is_sub_param = [max_csi_params / 64]uint64{}
+}
+
+func (c *parsed_csi) set_sub_param(idx uint, val bool) {
+	if idx >= max_csi_params {
+		return
+	}
+	if val {
+		c.is_sub_param[idx/64] |= 1 << (idx % 64)
+	} else {
+		c.is_sub_param[idx/64] &^= 1 << (idx % 64)
+	}
+}
+
+func (c *parsed_csi) add_digit(ch byte) {
+	if c.num_digits >= max_csi_digits {
+		return
+	}
+	c.num_digits++
+	c.accumulator = c.accumulator*10 + uint64(ch-'0')
+}
+
+func is_csi_trailer(ch byte) bool {
+	// @, A-Z, a-z, `, {, |, }, ~
+	return ch >= '@' && ch <= '~' && (ch < '[' || ch > '_')
+}
+
+func is_csi_secondary(ch byte) bool {
+	return ch >= ' ' && ch <= '/'
+}
+
+// BEL, BS, HT, LF, VT, FF, CR, SO and SI in a CSI code are drawn as text
+// without ending the code
+func is_csi_embedded_control(ch byte) bool {
+	return bel <= ch && ch <= si
+}
+
+func csi_letter(ch byte) string {
+	if 33 <= ch && ch <= 126 {
+		return string(rune(ch))
+	}
+	return fmt.Sprintf("0x%x", ch)
+}
+
+// A port of the VT parser in kitty/vt-parser.c. UTF-8 is decoded and invalid
+// UTF-8 replaced by U+FFFD. Escape codes can be split across calls to Parse().
+// Not safe for concurrent use.
+type Parser struct {
+	h       Handler
+	decoder simdstring.UTF8Decoder
+	state   vte_state
+	// The first char of an ESC code that has two chars after the ESC, 0 if
+	// none has been seen
+	esc_intermediate byte
+	csi              parsed_csi
+	// The bytes so far of an OSC, DCS, APC, PM or SOS code, that was split
+	// across calls to Parse()
+	pending []byte
+	one     [1]rune
+	// The decoded payload of a graphics command
+	base64_buf []byte
+	// The commands that are passed to the handler, they are kept here as
+	// passing local variables to an interface allocates them
+	graphics      GraphicsCommand
+	multicell     MultiCellCommand
+	dnd           DnDCommand
+	smooth_scroll SmoothScrollCommand
+	glyph         GlyphCommand
+	// When set, Unfinished() is kept up to date
+	KeepUnfinished bool
+	unfinished     []byte
+}
+
+func NewParser(h Handler) *Parser {
+	return &Parser{h: h}
+}
+
+// Whether the parser is outside of any escape code, so that the next byte
+// starts text or a new escape code. A parser that is in ground state before a
+// newline behaves after it like a new parser would.
+func (self *Parser) InGroundState() bool { return self.state == state_normal }
+
+// Whether the bytes parsed so far end with a complete escape code or
+// character, so that nothing is waiting for the bytes after them
+func (self *Parser) Idle() bool { return self.state == state_normal && !self.decoder.InCharacter() }
+
+// The bytes parsed since the parser was last Idle(), those of an escape code
+// or char that it has not finished, if KeepUnfinished is set. Giving them to a
+// new parser puts it in the same state, so that it can parse what comes next
+// as this one would. Valid until the next call to Parse(). They are at most
+// max_escape_code_length bytes and a few more, as the parser drops longer
+// codes, after which it is Idle(), except an OSC 52, which it dispatches in
+// parts, then they are the part it has not dispatched, see string_too_long().
+func (self *Parser) Unfinished() []byte {
+	if intro := string_intro(self.state); intro != 0 && self.KeepUnfinished {
+		// the bytes of a string are those the parser keeps, see consume_string()
+		self.unfinished = append(append(self.unfinished[:0], esc, intro), self.pending...)
+	}
+	return self.unfinished
+}
+
+// The byte after the ESC that starts a string in state s, or zero if s is not
+// the state of a string
+func string_intro(s vte_state) byte {
+	switch s {
+	case state_osc:
+		return ']'
+	case state_dcs:
+		return 'P'
+	case state_apc:
+		return '_'
+	case state_pm:
+		return '^'
+	case state_sos:
+		return 'X'
+	}
+	return 0
+}
+
+// Keep the bytes since the parser was last idle, data was parsed, starting
+// with the ESC at seq_start, or -1 if none started an escape code in it
+func (self *Parser) keep_unfinished(data []byte, seq_start int) {
+	switch {
+	case self.Idle() || string_intro(self.state) != 0:
+		// those of a string are made from the bytes the parser keeps, by Unfinished()
+		self.unfinished = self.unfinished[:0]
+	case self.state == state_normal:
+		// a char cut in the middle, of at most four bytes, which started in data or before it
+		i := len(data) - 1
+		for i >= 0 && len(data)-i < 4 && data[i]&0xc0 == 0x80 {
+			i--
+		}
+		if i < 0 {
+			self.unfinished = append(self.unfinished, data...)
+		} else {
+			self.unfinished = append(self.unfinished[:0], data[i:]...)
+		}
+	case seq_start > -1:
+		self.unfinished = append(self.unfinished[:0], data[seq_start:]...)
+	default:
+		// an ESC code or a CSI, which the parser drops when it is longer than max_escape_code_length
+		self.unfinished = append(self.unfinished, data...)
+	}
+}
+
+func (self *Parser) errorf(format string, args ...any) {
+	self.h.Error(fmt.Sprintf(format, args...))
+}
+
+// Parse data, which is not retained, and call the handler. Escape codes and
+// UTF-8 sequences cut off at the end of data are completed by the next call.
+func (self *Parser) Parse(data []byte) {
+	all, seq_start := data, -1
+	for len(data) > 0 {
+		switch self.state {
+		case state_normal:
+			found_esc := self.decoder.DecodeToEsc(data[:min(len(data), max_decode_size)])
+			if len(self.decoder.Output) > 0 {
+				self.h.Draw(self.decoder.Output)
+			}
+			data = data[self.decoder.NumConsumed:]
+			if found_esc {
+				seq_start = len(all) - len(data) - 1
+				self.state, self.esc_intermediate = state_esc, 0
+				// CSI is the most common code, skip the trip through consume_esc()
+				if len(data) > 0 && data[0] == '[' {
+					self.state = state_csi
+					self.csi.reset()
+					data = data[1:]
+				}
+			}
+		case state_esc:
+			self.consume_esc(data[0])
+			data = data[1:]
+		case state_csi:
+			data = self.consume_csi(data)
+		default:
+			data = self.consume_string(data)
+		}
+	}
+	if self.KeepUnfinished {
+		self.keep_unfinished(all, seq_start)
+	}
+}
+
+func (self *Parser) draw_control(ch byte) {
+	self.one[0] = rune(ch)
+	self.h.Draw(self.one[:])
+}
+
+func (self *Parser) start_string(s vte_state) {
+	self.state = s
+	self.pending = self.pending[:0]
+}
+
+func (self *Parser) consume_esc(ch byte) {
+	if self.esc_intermediate == 0 {
+		self.state = state_normal
+		switch ch {
+		case 'P':
+			self.start_string(state_dcs)
+		case ']':
+			self.start_string(state_osc)
+		case '[':
+			self.state = state_csi
+			self.csi.reset()
+		case '_':
+			self.start_string(state_apc)
+		case 'X':
+			self.start_string(state_sos)
+		case '^':
+			self.start_string(state_pm)
+		case '%', '(', ')', '*', '+', '-', '.', '/', ' ', '#':
+			self.state, self.esc_intermediate = state_esc, ch
+		case 'c':
+			self.h.Reset()
+		case 'D':
+			self.h.Index()
+		case 'E':
+			self.h.NextLine()
+		case 'M':
+			self.h.ReverseIndex()
+		case 'H':
+			self.h.SetTabStop()
+		case '7':
+			self.h.SaveCursor()
+		case '8':
+			self.h.RestoreCursor()
+		case '>':
+			self.h.NormalKeypadMode()
+		case '=':
+			self.h.AlternateKeypadMode()
+		default:
+			self.errorf("Unknown char after ESC: 0x%x", ch)
+		}
+		return
+	}
+	prev := self.esc_intermediate
+	self.state = state_normal
+	switch prev {
+	case '%':
+		switch ch {
+		case '@':
+			self.h.Error("Ignoring attempt to switch to non-utf8 encoding")
+		case 'G':
+			self.h.Error("Ignoring attempt to switch to utf8 encoding as we are always utf-8")
+		default:
+			self.errorf("Unhandled Esc %% code: 0x%x", ch)
+		}
+	case '#':
+		if ch == '8' {
+			self.h.Align()
+		} else {
+			self.errorf("Unhandled Esc # code: 0x%x", ch)
+		}
+	case '(', ')':
+		switch ch {
+		case 'A', 'B', '0', 'U', 'V':
+			self.h.DesignateCharset(prev-'(', ch)
+		default:
+			self.errorf("Unknown charset: 0x%x", ch)
+		}
+	case ' ':
+		switch ch {
+		case 'F', 'G':
+			self.h.Error("Ignoring attempt to turn on/off C1 controls as we only support C0 controls")
+		default:
+			self.errorf("Unhandled ESC SP escape code: 0x%x", ch)
+		}
+	default:
+		self.errorf("Unhandled charset related escape code: 0x%x 0x%x", prev, ch)
+	}
+}
+
+// Consume the bytes of an OSC, DCS, APC, PM or SOS code up to its ST, which is
+// ESC \ or BEL. A \ that does not follow an ESC is part of the code.
+func (self *Parser) consume_string(data []byte) []byte {
+	for i, b := range data {
+		switch b {
+		case bel:
+			self.finish_string(data[:i])
+			return data[i+1:]
+		case '\\':
+			if i > 0 {
+				if data[i-1] == esc {
+					self.finish_string(data[:i-1])
+					return data[i+1:]
+				}
+			} else if n := len(self.pending); n > 0 && self.pending[n-1] == esc {
+				self.pending = self.pending[:n-1]
+				self.finish_string(nil)
+				return data[1:]
+			}
+			// C checks the length at a backslash that does not end the code,
+			// as well as at the end of the input
+			if len(self.pending)+i+1 > max_escape_code_length {
+				self.pending = append(self.pending, data[:i+1]...)
+				self.string_too_long()
+				return data[i+1:]
+			}
+		}
+	}
+	self.pending = append(self.pending, data...)
+	// An ESC at the end of the input can be the start of an ST that is not
+	// here yet, so it does not count, as in C
+	n := len(self.pending)
+	if n > 0 && self.pending[n-1] == esc {
+		n--
+	}
+	if n > max_escape_code_length {
+		self.string_too_long()
+	}
+	return nil
+}
+
+// Handle the code in self.pending, which is too long and not complete
+func (self *Parser) string_too_long() {
+	n := len(self.pending)
+	if self.state == state_osc && is_osc_52(self.pending) {
+		// An OSC 52 that is too long is sent in parts, the rest is a new OSC 52 with an empty first field
+		last := self.pending[n-1]
+		self.dispatch_osc(self.pending[:n-1], true)
+		// The buffer is reused, as C does, so that the parts of a large
+		// paste do not each grow a new one
+		self.pending = append(self.pending[:0], '5', '2', ';', ';', last)
+		return
+	}
+	self.errorf("%s escape code too long (%d bytes), ignoring it", self.state, n)
+	self.state = state_normal
+	self.pending = nil
+}
+
+// code is the end of the code, the start is in self.pending, if the code was
+// split across calls
+func (self *Parser) finish_string(code []byte) {
+	if len(self.pending) > 0 {
+		self.pending = append(self.pending, code...)
+		code = self.pending
+	}
+	s := self.state
+	self.state = state_normal
+	self.dispatch_string(s, code)
+	self.pending = self.pending[:0]
+}
+
+func (self *Parser) dispatch_string(s vte_state, code []byte) {
+	switch s {
+	case state_pm:
+		if len(code) >= 2 {
+			self.errorf("Unrecognized PM code: 0x%x", code[0])
+		}
+	case state_sos:
+		if len(code) >= 2 {
+			self.errorf("Unrecognized SOS code: 0x%x", code[0])
+		}
+	case state_apc:
+		self.dispatch_apc(code)
+	case state_osc:
+		self.dispatch_osc(code, false)
+	case state_dcs:
+		self.dispatch_dcs(code)
+	}
+}
+
+// Add the parameter whose digits were parsed, if any. Returns false if there
+// are too many, for the caller to report, so that this can be inlined.
+func (c *parsed_csi) commit_param() bool {
+	if c.num_digits == 0 {
+		return true
+	}
+	if c.num_params >= max_csi_params {
+		return false
+	}
+	c.params[c.num_params] = int32(c.mult * int64(c.accumulator))
+	c.num_params++
+	c.num_digits, c.mult, c.accumulator = 0, 1, 0
+	return true
+}
+
+func (self *Parser) too_many_csi_params() {
+	self.h.Error("CSI escape code has too many parameters, ignoring it")
+}
+
+func (self *Parser) invalid_csi_char(ch byte) {
+	self.errorf("Invalid character in CSI: %s (0x%x), ignoring the sequence", csi_letter(ch), ch)
+}
+
+// Consume the digits and semicolons of the parameters of a CSI code, which
+// are most of its bytes, starting at data[i], without going through the
+// states of consume_csi() for each. Returns the index of the first byte that
+// is neither, and false if the code has too many parameters.
+func (self *Parser) consume_csi_params(data []byte, i int) (int, bool) {
+	c := &self.csi
+	for ; i < len(data); i++ {
+		switch ch := data[i]; {
+		case '0' <= ch && ch <= '9':
+			c.add_digit(ch)
+		case ch == ';':
+			if c.num_digits == 0 {
+				c.num_digits++ // Empty means zero
+			}
+			if !c.commit_param() {
+				self.too_many_csi_params()
+				return i + 1, false
+			}
+			c.set_sub_param(c.num_params, false)
+		default:
+			return i, true
+		}
+	}
+	return i, true
+}
+
+// Consume the bytes of a CSI code, returns the data after it, if it ended
+func (self *Parser) consume_csi(data []byte) []byte {
+	c := &self.csi
+	i := 0
+	for i < len(data) {
+		ch := data[i]
+		i++
+		switch c.state {
+		case csi_start:
+			switch {
+			case is_csi_embedded_control(ch):
+				self.draw_control(ch)
+			case ch == ';':
+				c.params[0] = 0
+				c.num_params = 1
+				c.state = csi_body
+			case '0' <= ch && ch <= '9':
+				c.add_digit(ch)
+				for i < len(data) && '0' <= data[i] && data[i] <= '9' {
+					c.add_digit(data[i])
+					i++
+				}
+				c.state = csi_body
+			case ch == '?' || ch == '>' || ch == '<' || ch == '=':
+				c.state, c.primary = csi_body, ch
+			case is_csi_secondary(ch):
+				if ch == '-' {
+					c.mult = -1
+					c.num_digits++
+					c.state = csi_body
+				} else {
+					c.secondary = ch
+					c.state = csi_post_secondary
+				}
+			case is_csi_trailer(ch):
+				c.is_valid, c.trailer = true, ch
+				return self.finish_csi(data[i:])
+			default:
+				self.invalid_csi_char(ch)
+				return self.finish_csi(data[i:])
+			}
+		case csi_post_secondary:
+			switch {
+			case is_csi_embedded_control(ch):
+				self.draw_control(ch)
+			case is_csi_trailer(ch):
+				c.is_valid, c.trailer = true, ch
+			default:
+				self.invalid_csi_char(ch)
+			}
+			return self.finish_csi(data[i:])
+		case csi_body:
+			switch {
+			case '0' <= ch && ch <= '9', ch == ';':
+				// the digits and semicolons that follow are consumed in one go
+				var ok bool
+				if i, ok = self.consume_csi_params(data, i-1); !ok {
+					return self.finish_csi(data[i:])
+				}
+			case is_csi_embedded_control(ch):
+				self.draw_control(ch)
+			case is_csi_secondary(ch):
+				if ch == '-' && c.num_digits == 0 {
+					c.mult = -1
+					c.num_digits = 1
+				} else {
+					if !c.commit_param() {
+						self.too_many_csi_params()
+						return self.finish_csi(data[i:])
+					}
+					c.secondary = ch
+					c.state = csi_post_secondary
+				}
+			case is_csi_trailer(ch):
+				if c.num_digits == 1 && c.secondary == 0 && c.mult == -1 {
+					c.num_digits = 0
+					c.secondary = '-'
+				}
+				if !c.commit_param() {
+					self.too_many_csi_params()
+					return self.finish_csi(data[i:])
+				}
+				c.is_valid, c.trailer = true, ch
+				return self.finish_csi(data[i:])
+			case ch == ':':
+				if !c.commit_param() {
+					self.too_many_csi_params()
+					return self.finish_csi(data[i:])
+				}
+				c.set_sub_param(c.num_params, true)
+			default:
+				self.invalid_csi_char(ch)
+				return self.finish_csi(data[i:])
+			}
+		}
+	}
+	if c.length += len(data); c.length > max_escape_code_length {
+		self.h.Error("CSI escape too long ignoring and truncating")
+		return self.finish_csi(nil)
+	}
+	return nil
+}
+
+func (self *Parser) finish_csi(rest []byte) []byte {
+	self.state = state_normal
+	if self.csi.is_valid {
+		self.dispatch_csi()
+	}
+	return rest
+}

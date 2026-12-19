@@ -1,0 +1,375 @@
+#!/usr/bin/env python
+# License: GPLv3 Copyright: 2024, Kovid Goyal <kovid at kovidgoyal.net>
+
+from kitty.fast_data_types import test_ch_and_idx
+
+from .base import BaseTest, parse_bytes
+from .base import draw_multicell as multicell
+
+
+class TestMulticell(BaseTest):
+    def test_shared_data(self):
+        self.run_shared_tests('multicell_tests.json')
+
+    def test_ch_and_idx(self):
+        self.ae(test_ch_and_idx(0), (0, 0, 0))
+        self.ae(test_ch_and_idx(1), (0, 1, 1))
+        self.ae(test_ch_and_idx(0x80000000), (1, 0, 0x80000000))
+        self.ae(test_ch_and_idx(0x80000001), (1, 1, 0x80000001))
+        self.ae(test_ch_and_idx((1, 0)), (1, 0, 0x80000000))
+        self.ae(test_ch_and_idx((1, 3)), (1, 3, 0x80000003))
+
+    def test_overlay_line_does_not_crash_on_uninit_linebuf_view(self):
+        # Regression: screen_draw_overlay_line accessed self->linebuf->line->cpu_cells
+        # without ever calling linebuf_init_line, so on render paths that
+        # initialize a stack-local Line (render_line_for_virtual_y) the shared
+        # view's cpu_cells stayed NULL and the multicell-trim loop dereferenced
+        # NULL + xstart * sizeof(CPUCell). Reproduces by placing a wide cell at
+        # xstart>0 and triggering the overlay draw directly.
+        for xstart in (1, 2, 3):
+            s = self.create_screen(cols=10, lines=5)
+            s.draw('好好')  # two 2-cell wide chars covering columns 0..3
+            s.test_draw_overlay_line('xy', xstart, 0)  # would SIGSEGV without fix
+
+    def test_multicell_parts_as_ansi_round_trips(self):
+        # Chars of which only some cells are present are written as the parts
+        # present, so that writing the ANSI text back gives the same cells. The
+        # rest of this test is multicell_parts_as_ansi in multicell_tests.json
+        from kitty.window import as_text
+
+        ae = self.ae
+
+        def cells(s, with_history=True):
+            # the cells of all rows, the scrollback included, without the leading and trailing empty rows
+            rows = []
+            for y in range(-s.historybuf.count if with_history else 0, s.lines):
+                row = []
+                for x in range(s.columns):
+                    c = s.cpu_cells(y, x)
+                    m = c['mcd']
+                    # blank cells are written as spaces
+                    row.append(c['text'].strip() if m is None else (c['x'], c['y'], m['scale'], m['width'], m['subscale_n'], m['subscale_d']))
+                rows.append(row)
+            empty = [''] * s.columns
+            while rows and rows[0] == empty:
+                del rows[0]
+            while rows and rows[-1] == empty:
+                del rows[-1]
+            return rows
+
+        def replay(s, ansi):
+            r = self.create_screen(cols=s.columns, lines=s.lines, scrollback=50)
+            parse_bytes(r, ansi.replace('\n', '\r\n').encode())
+            return r
+
+        def round_trip(s, **kw):
+            ansi = as_text(s, as_ansi=True, **kw)
+            ae(cells(replay(s, ansi)), cells(s), repr(ansi))
+            return ansi
+
+        def draw_at(s, y, x, *a, **kw):
+            s.cursor_position(y + 1, x + 1)
+            multicell(s, *a, **kw)
+
+        def setup(scrollback=0):
+            s = self.create_screen(cols=8, lines=6, scrollback=scrollback)
+            # the bottom row of a double sized char at the top of the screen
+            draw_at(s, 0, 0, 'A', width=1, scale=2, part=(0, 1, 0, 1))
+            s.draw('ab')
+            # the top row of a double sized char, above other text
+            draw_at(s, 2, 0, 'B', width=1, scale=2, part=(0, 0, 0, 1))
+            s.cursor_position(4, 1)
+            s.draw('cdefgh')
+            # a complete double sized char
+            draw_at(s, 2, 4, 'C', scale=2)
+            # two columns of the two lower rows of a triple sized char
+            draw_at(s, 3, 1, 'D', width=1, scale=3, part=(1, 1, 2, 2))
+            # the halves of wide chars, at the edges of a line
+            draw_at(s, 5, 0, '好', width=2, part=(1, 0, 1, 0))
+            draw_at(s, 5, 7, '猫', width=2, part=(0, 0, 1, 0))
+            # the top row of a double sized char at the bottom of the screen
+            draw_at(s, 5, 3, 'E', width=1, scale=2, part=(0, 0, 0, 1))
+            return s
+
+        s = setup()
+        ansi = round_trip(s)
+        self.assertIn('\x1b]66;w=1:s=2:y=1;A\a', ansi)
+        self.assertIn('\x1b]66;w=1:s=2:r=1;B\a', ansi)
+        self.assertIn('\x1b]66;s=2;C\a', ansi)  # complete chars are written as before
+        self.assertIn('\x1b]66;w=1:s=3:x=1:y=1;D\a', ansi)
+        self.assertIn('\x1b]66;w=2:x=1;好\a', ansi)
+        self.assertIn('\x1b]66;w=2:c=1;猫\a', ansi)
+        # the line buffer
+        lines = []
+        s.linebuf.as_ansi(lines.append)
+        ae(cells(replay(s, ''.join(lines))), cells(s))
+        # copying the selection as ANSI
+        s.start_selection(0, 0)
+        s.update_selection(s.columns - 1, s.lines - 1)
+        ansi = ''.join(s.text_for_selection(True, False))
+        ae(cells(replay(s, ansi)), cells(s), repr(ansi))
+
+        # a part after the cells of the same char continuing from the rows
+        # above, which are not written, is written after a space, which a
+        # terminal moves past them, and moving back over it, so that it does
+        # not replace them
+        s = self.create_screen(cols=6, lines=3)
+        draw_at(s, 0, 0, 'A', width=1, scale=3, part=(1, 0, 2, 0))
+        draw_at(s, 2, 2, 'A', width=1, scale=3, part=(1, 2, 2, 1))
+        ansi = round_trip(s)
+        self.assertIn(' \x1b[D\x1b]66;w=1:s=3:x=1:y=2;A\a', ansi)
+        # also when the cells not written start at the first column, after cells not written elsewhere in a line above
+        s = self.create_screen(cols=8, lines=4)
+        draw_at(s, 0, 3, 'X', scale=2)
+        draw_at(s, 1, 5, 'P', width=1, scale=2, part=(0, 1, 0, 1))
+        draw_at(s, 1, 0, 'Y', scale=2)
+        draw_at(s, 2, 2, 'Q', width=1, scale=2, part=(0, 1, 0, 1))
+        ansi = round_trip(s)
+        self.assertIn(' \x1b[D\x1b]66;w=1:s=2:y=1;P\a', ansi)
+        self.assertIn(' \x1b[D\x1b]66;w=1:s=2:y=1;Q\a', ansi)
+
+        # chars split between the scrollback and the screen
+        s = setup(scrollback=20)
+        s.cursor_position(6, 1)
+        parse_bytes(s, b'\n\n\n\n')
+        round_trip(s, add_history=True)
+        # the screen alone, its rows continuing chars in the scrollback are written as parts
+        ansi = as_text(s, as_ansi=True)
+        self.assertIn('\x1b]66;w=1:s=3:x=1:y=2;D\a', ansi)
+        ae(cells(replay(s, ansi)), cells(s, with_history=False), repr(ansi))
+        # the scrollback alone, with the pager history
+        s = setup(scrollback=2)
+        parse_bytes(s, b'\x1b[6;1H' + b'\n' * 12)
+        self.assertIn('\x1b]66;w=1:s=2:y=1;A\a', s.historybuf.pagerhist_as_text())
+        ansi = as_text(s, as_ansi=True, add_history=True)
+        ae(cells(replay(s, ansi)), cells(setup()), repr(ansi))
+
+        # a complete char whose rows are in the scrollback and on the screen
+        s = self.create_screen(cols=4, lines=2, scrollback=5)
+        s.draw('x')
+        draw_at(s, 0, 1, 'F', scale=2)
+        parse_bytes(s, b'\x1b[2;1H\n')
+        ansi = round_trip(s, add_history=True)
+        self.assertIn('\x1b]66;s=2;F\a', ansi)
+        self.assertNotIn('y=1', ansi)
+        # and whose top row is in the pager history and bottom row in the scrollback
+        for i in range(20):
+            if 'F' in s.historybuf.pagerhist_as_text():
+                break
+            parse_bytes(s, b'\n')
+        ansi = as_text(s, as_ansi=True, add_history=True)
+        ae(ansi.count('F'), 1)
+        self.assertIn('\x1b]66;s=2;F\a', ansi)
+        self.assertNotIn('y=1', ansi)
+
+    def test_multicell_chars_in_scrollback_as_text(self):
+        # The text of multiline chars split between the scrollback and the
+        # screen, and of those whose top rows were moved out of the top of the
+        # scrollback, into the pager history or discarded. The rest of these
+        # tests are multicell_chars_in_scrollback in multicell_tests.json
+        from kitty.window import as_text
+
+        def screen(scrollback, num_lines, **opts):
+            s = self.create_screen(cols=6, lines=5, scrollback=scrollback, options=opts or None)
+            parse_bytes(s, b'top\x1b[2;1H\x1b]66;s=3;A\x07x\x1b[5;1H' + b'\n' * num_lines)
+            return s
+
+        s = screen(5, 2)
+        ansi = as_text(s, as_ansi=True, add_history=True)
+        self.ae(ansi.count('A'), 1)
+        self.assertIn('\x1b]66;s=3;A\x07x', ansi)
+        self.assertIn('\x1b]66;w=1:s=3:y=1;A\x07', as_text(s, as_ansi=True))
+
+        for ph in (1024, 0):
+            s = screen(2, 7, scrollback_pager_history_size=ph)
+            ansi = as_text(s, as_ansi=True, add_history=True)
+            self.ae(ansi.count('A'), 1, ph)
+            self.assertIn('\x1b]66;s=3;A\x07x' if ph else '\x1b]66;w=1:s=3:y=1;A\x07', ansi, ph)
+
+    def test_multicell_parts_edge_cases_as_text(self):
+        # The rest of this test is multicell_parts_edge_cases in multicell_tests.json
+        from kitty.window import as_text
+
+        ae = self.ae
+
+        def cells(s, first=0):
+            ans = []
+            for y in range(first, s.lines):
+                row = []
+                for x in range(s.columns):
+                    c = s.cpu_cells(y, x)
+                    row.append(c['text'].strip() if c['mcd'] is None else (c['x'], c['y'], c['mcd']['scale'], c['mcd']['width']))
+                ans.append(row)
+            return ans
+
+        def round_trip(s):
+            ansi = as_text(s, as_ansi=True)
+            r = self.create_screen(cols=s.columns, lines=s.lines)
+            parse_bytes(r, ansi.replace('\n', '\r\n').encode())
+            ae(cells(r), cells(s), repr(ansi))
+            return ansi
+
+        # parts after cells not written, at the start of a line continuing the
+        # line above, or after the cells not written at the end of the line above
+        for setup in (
+            b'\x1b]66;s=2;A\x07bcdeZ\x1b[2;3H\x1b]66;w=2:c=1;\xe7\x8c\xab\x07',
+            b'\x1b[1;5H\x1b]66;s=2;A\x07\x1b[2;1Hab\x1b[2;7H\x1b]66;w=1:s=2:y=1;B\x07',
+            b'\x1b]66;s=5:w=1;A\x07Z\x1b[2;6H\x1b]66;w=2:c=1;\xe7\x8c\xab\x07',
+        ):
+            s = self.create_screen(cols=6, lines=6)
+            parse_bytes(s, setup)
+            round_trip(s)
+
+        # the scrollback of the main screen written while the alternate screen is active
+        s = self.create_screen(cols=6, lines=4, scrollback=10)
+        parse_bytes(s, b'top\r\n\x1b]66;s=3;A\x07\x1b[4;1H\n\n')
+        main = as_text(s, as_ansi=True, add_history=True)
+        s.toggle_alt_screen()
+        ae(as_text(s, as_ansi=True, add_history=True, alternate_screen=True), main)
+
+        # plain text includes the text of parts
+        s = self.create_screen(cols=6, lines=3)
+        parse_bytes(s, b'\x1b]66;w=1:s=2:y=1;A\x07x')
+        ae(as_text(s).splitlines()[0], 'Ax')
+
+        # the last line of the pager history is not used as the line above the
+        # scrollback after its lines are rewrapped, as lines can be dropped
+        s = self.create_screen(cols=6, lines=5, scrollback=2)
+        parse_bytes(s, b'top\r\n\x1b]66;s=3;A\x07\x1b[5;1H' + b'\n' * 7)
+        self.assertNotIn('y=1;A', as_text(s, as_ansi=True, add_history=True))
+        s.resize(4, 6)
+        self.assertIn('\x1b]66;s=3;A\x07', s.historybuf.pagerhist_as_text())
+        # the lower rows of the char in the scrollback are written as a part
+        self.assertRegex(as_text(s, as_ansi=True, add_history=True), '\x1b]66;w=1:s=3:y=[12](:r=1)?;A\x07')
+
+    def test_soft_wrapped_lines_as_ansi(self):
+        # Writing the ANSI text of soft wrapped lines back wraps them at the same places
+        from kitty.window import as_text
+
+        ae = self.ae
+
+        def cells(s, with_history):
+            rows = []
+            for y in range(-s.historybuf.count if with_history else 0, s.lines):
+                row = []
+                for x in range(s.columns):
+                    c = s.cpu_cells(y, x)
+                    row.append(c['text'].strip() if c['mcd'] is None else (c['x'], c['y'], c['mcd']['scale'], c['mcd']['width']))
+                rows.append(row)
+            empty = [''] * s.columns
+            while rows and rows[0] == empty:
+                del rows[0]
+            while rows and rows[-1] == empty:
+                del rows[-1]
+            return rows
+
+        def round_trip(setup, cols=6, lines=5, scrollback=0, add_history=False):
+            s = self.create_screen(cols=cols, lines=lines, scrollback=scrollback)
+            parse_bytes(s, setup)
+            ansi = as_text(s, as_ansi=True, add_history=add_history)
+            r = self.create_screen(cols=cols, lines=lines, scrollback=50)
+            parse_bytes(r, ansi.replace('\n', '\r\n').encode())
+            ae(cells(r, True), cells(s, add_history), repr(ansi))
+            return ansi
+
+        # the blank cells before a char that did not fit at the end of a line are not written
+        ae(round_trip(b'aaaa\xf0\x9f\x98\x9bbb', cols=5).rstrip(), '\x1b[maaaa\x1b[m\U0001f61bbb')
+        # soft wrapped lines ending with blank cells or cells continuing chars
+        # from the lines above, followed by lines that write no text or start
+        # with parts, also across the scrollback and the screen
+        for cols, lines, with_history, data in (
+            (
+                7,
+                7,
+                False,
+                (
+                    b'\x1b[4;6H\xe5\xa5\xbd'
+                    b'\x1b[4;5H\x1b]66;w=1:s=2:n=0:d=0:v=0:h=0:x=1:y=0:c=0:r=2;\xe5\xa5\xbd\x07'
+                    b'\x1b[6;7H\x1b]66;w=3:s=1:n=0:d=0:v=0:h=0:x=0:y=0:c=3:r=0;A\x07'
+                    b'\x1b[5;6H\x1b]66;w=3:s=1:n=0:d=0:v=0:h=0:x=1:y=0:c=1:r=1;B\x07'
+                    b'\x1b[1;2H\x1b]66;w=2:s=2:n=0:d=0:v=0:h=0:x=3:y=0:c=1:r=0;B\x07'
+                    b'\x1b[5;3H\x1b]66;w=3:s=2:n=0:d=0:v=0:h=0:x=5:y=1:c=1:r=1;\xe5\xa5\xbd\x07'
+                ),
+            ),
+            (
+                10,
+                7,
+                False,
+                (
+                    b'\x1b[1;3H\x1b]66;w=3:s=3:n=0:d=0:v=0:h=0:x=8:y=0:c=0:r=1;A\x07'
+                    b'\x1b[1;3H\x1b]66;w=1:s=3:n=0:d=0:v=0:h=0:x=0:y=2:c=1:r=1;B\x07'
+                    b'\x1b[3;10H\xe5\xa5\xbd'
+                    b'\x1b[7;1H\x1b]66;w=3:s=3:n=0:d=0:v=0:h=0:x=6:y=2:c=0:r=1;\xe5\xa5\xbd\x07'
+                    b'\x1b[2;4H\x1b]66;w=3:s=1:n=0:d=0:v=0:h=0:x=0:y=0:c=0:r=0;A\x07'
+                    b'\x1b[7;9H\x1b]66;w=3:s=3:n=0:d=0:v=0:h=0:x=8:y=1:c=0:r=0;A\x07'
+                    b'\x1b[1;7H\x1b]66;w=1:s=3:n=0:d=0:v=0:h=0:x=0:y=1:c=1:r=0;B\x07'
+                    b'\x1b[1;8H\x1b]66;w=3:s=3:n=0:d=0:v=0:h=0:x=4:y=1:c=4:r=2;\xe5\xa5\xbd\x07'
+                    b'\x1b[5;7H\x1b]66;w=2:s=1:n=0:d=0:v=0:h=0:x=1:y=0:c=1:r=1;\xe5\xa5\xbd\x07'
+                ),
+            ),
+            (
+                11,
+                7,
+                False,
+                (
+                    b'\x1b[5;4H\x1b]66;w=1:s=2:n=0:d=0:v=0:h=0:x=1:y=0:c=1:r=2;\xe5\xa5\xbd\x07'
+                    b'\x1b[1;8H\x1b]66;w=1:s=2:n=0:d=0:v=0:h=0:x=1:y=0:c=1:r=0;\xe5\xa5\xbd\x07'
+                    b'\x1b[2;3H\x1b]66;w=3:s=1:n=0:d=0:v=0:h=0:x=1:y=0:c=1:r=0;B\x07'
+                    b'\x1b[5;8H\xe5\xa5\xbd'
+                    b'\x1b[2;7H\x1b]66;w=2:s=3:n=0:d=0:v=0:h=0:x=3:y=2:c=1:r=1;A\x07'
+                    b'\x1b[2;7H\x1b]66;w=1:s=2:n=0:d=0:v=0:h=0:x=1:y=0:c=1:r=0;A\x07'
+                    b'\x1b[6;11H\x1b]66;w=2:s=2:n=0:d=0:v=0:h=0:x=3:y=0:c=0:r=0;\xe5\xa5\xbd\x07'
+                    b'\x1b[2;10H\x1b]66;w=2:s=2:n=0:d=0:v=0:h=0:x=0:y=1:c=4:r=0;\xe5\xa5\xbd\x07'
+                ),
+            ),
+            (
+                5,
+                7,
+                False,
+                (
+                    b'\x1b[3;4H\x1b]66;w=1:s=2:n=0:d=0:v=0:h=0:x=1:y=1:c=0:r=1;\xe5\xa5\xbd\x07'
+                    b'\x1b[4;1Hx'
+                    b'\x1b[2;5H\x1b]66;w=2:s=2:n=0:d=0:v=0:h=0:x=2:y=1:c=2:r=0;\xe5\xa5\xbd\x07'
+                    b'\x1b[1;3H\x1b]66;w=1:s=1:n=0:d=0:v=0:h=0:x=0:y=0:c=1:r=0;A\x07'
+                    b'\x1b[4;4H\xe5\xa5\xbd'
+                    b'\x1b[4;5Hab'
+                    b'\x1b[6;1H\xe5\xa5\xbd'
+                    b'\x1b[3;4H\x1b]66;w=1:s=3:n=0:d=0:v=0:h=0:x=1:y=2:c=2:r=0;\xe5\xa5\xbd\x07'
+                    b'\x1b[2;4H\x1b]66;w=1:s=1:n=0:d=0:v=0:h=0:x=0:y=0:c=0:r=0;A\x07'
+                ),
+            ),
+            (
+                7,
+                7,
+                True,
+                (
+                    b'\x1b[6;1Hab'
+                    b'\x1b[5;2H\x1b]66;w=1:s=1:n=0:d=0:v=0:h=0:x=0:y=0:c=1:r=0;A\x07'
+                    b'\x1b[3;1H\x1b]66;w=1:s=1:n=0:d=0:v=0:h=0:x=0:y=0:c=0:r=0;B\x07'
+                    b'\x1b[3;3H\x1b]66;w=1:s=1:n=0:d=0:v=0:h=0:x=0:y=0:c=0:r=1;\xe5\xa5\xbd\x07'
+                    b'\x1b[6;4H\x1b]66;w=1:s=1:n=0:d=0:v=0:h=0:x=0:y=0:c=1:r=0;A\x07'
+                    b'\x1b[3;5H\x1b]66;w=3:s=2:n=0:d=0:v=0:h=0:x=2:y=0:c=0:r=1;\xe5\xa5\xbd\x07'
+                    b'\x1b[2;7H\x1b]66;w=2:s=3:n=0:d=0:v=0:h=0:x=2:y=0:c=2:r=0;B\x07'
+                    b'\x1b[6;4H\x1b]66;w=3:s=2:n=0:d=0:v=0:h=0:x=4:y=0:c=1:r=2;\xe5\xa5\xbd\x07'
+                    b'\x1b[7;1H\n\n'
+                ),
+            ),
+            (
+                7,
+                3,
+                True,
+                (
+                    b'\x1b[2;4H\x1b]66;w=2:s=3:n=0:d=0:v=0:h=0:x=5:y=0:c=1:r=1;B\x07'
+                    b'\x1b[1;1Hab'
+                    b'\x1b[2;1H\x1b]66;w=3:s=2:n=0:d=0:v=0:h=0:x=1:y=1:c=4:r=1;B\x07'
+                    b'\x1b[3;6H\x1b]66;w=2:s=1:n=0:d=0:v=0:h=0:x=1:y=0:c=1:r=1;B\x07'
+                    b'\x1b[2;6H\x1b]66;w=3:s=2:n=0:d=0:v=0:h=0:x=3:y=0:c=0:r=0;A\x07'
+                    b'\x1b[1;7H\x1b]66;w=1:s=2:n=0:d=0:v=0:h=0:x=0:y=0:c=1:r=2;A\x07'
+                    b'\x1b[3;1H\x1b]66;w=3:s=2:n=0:d=0:v=0:h=0:x=5:y=1:c=0:r=1;\xe5\xa5\xbd\x07'
+                    b'\x1b[2;6H\x1b]66;w=3:s=2:n=0:d=0:v=0:h=0:x=1:y=1:c=4:r=0;B\x07'
+                    b'\x1b[3;1H\x1b]66;w=1:s=2:n=0:d=0:v=0:h=0:x=1:y=0:c=1:r=2;B\x07'
+                    b'\x1b[3;1H\n'
+                ),
+            ),
+        ):
+            round_trip(data, cols=cols, lines=lines, scrollback=lines if with_history else 0, add_history=with_history)
