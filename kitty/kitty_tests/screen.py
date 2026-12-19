@@ -1,0 +1,2241 @@
+#!/usr/bin/env python
+# License: GPL v3 Copyright: 2016, Kovid Goyal <kovid at kovidgoyal.net>
+
+import os
+import re
+import tempfile
+
+from kitty.fast_data_types import (
+    SCROLL_LINE,
+    VT_PARSER_BUFFER_SIZE,
+    Color,
+    ColorProfile,
+    test_set_batched_non_ascii_draw,
+)
+from kitty.marks import marker_from_function, marker_from_regex, marker_from_text
+from kitty.utils import path_from_osc7_url
+from kitty.window import is_conemu_osc9_command, pagerhist
+
+from .base import BaseTest, draw_multicell, parse_bytes
+
+
+class TestScreen(BaseTest):
+    def test_shared_data(self):
+        self.run_shared_tests('screen_tests.json')
+        # and without the batched drawing of non-ASCII text, which must give the same results
+        test_set_batched_non_ascii_draw(False)
+        try:
+            with self.subTest(batched_non_ascii_draw=False):
+                self.run_shared_tests('screen_tests.json')
+        finally:
+            test_set_batched_non_ascii_draw(True)
+
+    def test_bell_callback_resizing_screen_while_drawing(self):
+        # The bell callback runs Python code that can resize the screen in the
+        # middle of drawing a run of text, which frees the line buffers being drawn into
+        s = self.create_screen(cols=10, lines=5)
+        s.callbacks.on_bell = lambda: s.resize(3, 20)
+        parse_bytes(s, b'abc\x07def')
+        self.ae(str(s.line(s.cursor.y)), 'abcdef')
+        self.ae(s.cursor.x, 6)
+
+    def test_reset_callback_resizing_screen(self):
+        # The on_reset callback runs Python code that can shrink the screen,
+        # the cursor restored by a soft reset must remain on screen
+        s = self.create_screen(cols=10, lines=10)
+        s.callbacks.on_reset = lambda is_hard_reset=True: s.resize(5, 4)
+        s.cursor_position(9, 8)
+        parse_bytes(s, b'\x1b[!p')
+        self.ae((s.cursor.x, s.cursor.y), (3, 4))
+        parse_bytes(s, b'X')
+        self.ae(str(s.line(4)), '   X')
+
+    def test_fractional_scroll(self):
+        s = self.create_screen(cols=5, lines=5, scrollback=10, cell_height=20, options={'pixel_scroll': True})
+        for i in range(15):
+            s.draw(str(i))
+            parse_bytes(s, b'\r\n')
+        self.assertGreaterEqual(s.historybuf.count, 4)
+        s.fractional_scroll(-0.75)
+        s.fractional_scroll(-0.75)
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (1, 10))
+        s.fractional_scroll(0.5)
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (1, 0))
+        s.scroll_to_absolute(0.0)
+        total = 0
+        for i in range(4):
+            s.fractional_scroll(-0.75)
+            total += 15
+            self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (total // 20, total % 20))
+        for i in range(4):
+            s.fractional_scroll(0.75)
+            total -= 15
+            self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (total // 20, total % 20))
+        self.ae(total, 0)
+        s.scroll_to_absolute(5.0)
+        self.assertFalse(s.fractional_scroll(float('nan')))
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (5, 0))
+        s.scroll_to_absolute(float('nan'))
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (5, 0))
+        self.assertRaises(OverflowError, s.fractional_scroll, 10**400)
+        self.assertRaises(OverflowError, s.scroll_to_absolute, 10**400)
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (5, 0))
+        self.assertTrue(s.fractional_scroll(float('-inf')))
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (s.historybuf.count, 0))
+        self.assertTrue(s.fractional_scroll(float('inf')))
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (0, 0))
+        s.scroll_to_absolute(-3.5)
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (0, 0))
+        s.scroll_to_absolute(float('inf'))
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (s.historybuf.count, 0))
+
+        # Pausing rendering must not change the pixel scrolled geometry,
+        # otherwise programs using synchronized output cause jitter when the
+        # user is pixel scrolled into the scrollback, see #10794
+        s.scroll_to_absolute(2.5)
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (2, 10))
+        s.start_selection(0, 0)
+        s.update_selection(2, 1)
+        before = s.current_selections()
+        self.ae(len(before), (s.lines + 1) * s.columns)
+        self.assertTrue(s.pause_rendering(True, 5000))
+        self.ae(s.current_selections(), before)
+        self.assertTrue(s.pause_rendering(False))
+        self.ae(s.current_selections(), before)
+
+    def test_height_resize_reuses_history(self):
+        import random
+
+        from kitty.fast_data_types import test_set_history_reuse
+
+        def ops_for(seed, cols):
+            rng = random.Random(seed)
+            chars = 'abc 日😀' if seed % 2 else 'abcdef '
+            ops = []
+            for i in range(rng.randint(20, 80)):
+                r = rng.random()
+                if r < 0.35:
+                    ops.append(('draw', ''.join(rng.choice(chars) for _ in range(rng.randint(0, (3 if seed % 3 else 1) * cols)))))
+                elif r < 0.45:
+                    ops.append(('bytes', f'\x1b[4{rng.randint(1, 7)}m{rng.choice("xyz")}\x1b[K\x1b[m'.encode()))
+                elif r < 0.5:
+                    if seed % 4 == 0:
+                        ops.append(('mc', rng.choice('AB日'), rng.randint(2, 3)))
+                elif r < 0.55:
+                    ops.append(('bytes', rng.choice((b'\x1b]133;A\x07', b'\x1b]133;A;k=s\x07', b'\x1b]133;C\x07'))))
+                elif r < 0.6:
+                    ops.append(('bytes', b'\x1b7'))
+                elif r < 0.65:
+                    ops.append(('bytes', f'\x1b[{rng.randint(1, 3)}C'.encode()))
+                else:
+                    ops.append(('nl',))
+            if rng.random() < 0.5:
+                ops.append(('draw', 'x' * rng.randint(0, cols)))
+            return ops
+
+        def build(ops, cols, lines, scrollback, options):
+            s = self.create_screen(cols=cols, lines=lines, scrollback=scrollback, options=options)
+            for op in ops:
+                if op[0] == 'draw':
+                    s.draw(op[1])
+                elif op[0] == 'bytes':
+                    parse_bytes(s, op[1])
+                elif op[0] == 'mc':
+                    draw_multicell(s, op[1], scale=op[2])
+                else:
+                    s.carriage_return(), s.linefeed()
+            return s
+
+        def compare(a, b, msg):
+            self.ae((a.lines, a.columns, a.cursor.x, a.cursor.y), (b.lines, b.columns, b.cursor.x, b.cursor.y), msg)
+            self.ae(a.historybuf.count, b.historybuf.count, msg)
+            for i in range(a.historybuf.count):
+                self.assertTrue(a.historybuf.line(i) == b.historybuf.line(i), f'{msg} history line {i}')
+                self.ae(a.historybuf.line(i).as_ansi(), b.historybuf.line(i).as_ansi(), f'{msg} history line {i}')
+                self.ae(a.historybuf.is_continued(i), b.historybuf.is_continued(i), f'{msg} history line {i}')
+            for i in range(a.lines):
+                self.assertTrue(a.linebuf.line(i) == b.linebuf.line(i), f'{msg} line {i}')
+                self.ae(a.linebuf.line(i).as_ansi(), b.linebuf.line(i).as_ansi(), f'{msg} line {i}')
+                self.ae(a.linebuf.is_continued(i), b.linebuf.is_continued(i), f'{msg} line {i}')
+            self.ae(a.linebuf.dirty_lines(), b.linebuf.dirty_lines(), msg)
+            self.ae(a.historybuf.pagerhist_as_text(), b.historybuf.pagerhist_as_text(), msg)
+            parse_bytes(a, b'\x1b8'), parse_bytes(b, b'\x1b8')
+            self.ae((a.cursor.x, a.cursor.y), (b.cursor.x, b.cursor.y), f'{msg} saved cursor')
+
+        try:
+            for seed in range(300):
+                rng = random.Random(seed)
+                cols, lines = rng.randint(3, 12), rng.randint(2, 8)
+                scrollback = rng.choice((4, 8, 30, 200))
+                options = {
+                    'scrollback_fill_enlarged_window': rng.random() < 0.5,
+                    'scrollback_pager_history_size': rng.choice((0, 1024)),
+                }
+                ops = ops_for(seed, cols)
+                heights = [rng.randint(1, 12) for _ in range(4)]
+                test_set_history_reuse(True)
+                a = build(ops, cols, lines, scrollback, options)
+                test_set_history_reuse(False)
+                b = build(ops, cols, lines, scrollback, options)
+                for h in heights:
+                    msg = f'seed={seed} height={h}'
+                    test_set_history_reuse(True)
+                    a.resize(h, cols)
+                    test_set_history_reuse(False)
+                    b.resize(h, cols)
+                    compare(a, b, msg)
+        finally:
+            test_set_history_reuse(True)
+
+    def test_batched_non_ascii_draw(self):
+        import random
+
+        from kitty.fast_data_types import test_set_batched_non_ascii_draw
+
+        texts = (
+            '日本語の文字列',
+            'éàüñ',
+            'αβγ',
+            'é',
+            '😀',
+            '👍🏽',
+            '👨‍👩‍👧',
+            '❤️',
+            '😀︎',
+            '\U0001f1fa\U0001f1f8',
+            'กำ',
+            '각',
+            '\U0010eeee̅',
+            'abc',
+            ' ',
+            '̀',
+            '‍',
+            '\x85',
+            '\x9b',
+            '￿',
+            '\U000e0001',
+            # runs of combining chars, including more than fit in a cell
+            'a\u0300\u0301',
+            'e\u0301\u0302\u0303\u0304',
+            'x' + '\u0300\u0310\u0320' * 10,
+            '日\u0300\u0301',
+            '\u0301\u0302',
+            '\u0300\ufe0f\u0301',
+            '👍\u0300\u200d',
+            'ก\u0e33\u0300',
+            # spacing marks, which widen the cell they are added to
+            '\u0915\u093f',
+            '\u0937\u0903\u0903',
+            '\u0b9f\u0bca',
+            '\u0b9f\u0bc6\u0bbe',
+            '\u1000\u1031\u102c',
+            '\u0995\u09cb\u0982',
+            '\u093f\u0300\u0903',
+            '\u0937' + '\u0903' * 6,
+        )
+
+        def ops_for(seed, cols):
+            rng = random.Random(seed)
+            ops = []
+            for i in range(rng.randint(20, 100)):
+                r = rng.random()
+                if r < 0.5:
+                    ops.append(('draw', ''.join(rng.choice(texts) for _ in range(rng.randint(1, 2 * cols)))))
+                elif r < 0.6:
+                    ops.append(
+                        (
+                            'bytes',
+                            rng.choice(
+                                (
+                                    b'\x1b[1;31m',
+                                    b'\x1b[4:3;48;2;1;2;3m',
+                                    b'\x1b[m',
+                                    b'\x1b]8;;http://x\x1b\\',
+                                    b'\x1b]8;;\x1b\\',
+                                )
+                            ),
+                        )
+                    )
+                elif r < 0.65:
+                    ops.append(('bytes', rng.choice((b'\x1b[4h', b'\x1b[4l', b'\x1b(0', b'\x1b(B', b'\x1b[3b'))))
+                elif r < 0.75:
+                    ops.append(('bytes', f'\x1b[{rng.randint(1, 3)}{rng.choice("CDAB")}'.encode()))
+                elif r < 0.8:
+                    ops.append(('mc', rng.choice('A日'), rng.randint(2, 3)))
+                elif r < 0.85:
+                    ops.append(('bytes', f'\x1b[{rng.randint(1, 4)};{rng.randint(1, cols)}H'.encode()))
+                else:
+                    ops.append(('nl',))
+            return ops
+
+        def build(ops, cols, lines):
+            s = self.create_screen(cols=cols, lines=lines, scrollback=20)
+            for op in ops:
+                if op[0] == 'draw':
+                    s.draw(op[1])
+                elif op[0] == 'bytes':
+                    parse_bytes(s, op[1])
+                elif op[0] == 'mc':
+                    draw_multicell(s, op[1], scale=op[2])
+                else:
+                    s.carriage_return(), s.linefeed()
+            # makes last_graphic_char observable
+            parse_bytes(s, b'\x1b[4l\x1b(B\x1b[2b')
+            return s
+
+        def compare(a, b, msg):
+            # Cells are compared by content rather than raw value, as cells with
+            # multiple codepoints store indices into the text cache, which can
+            # differ, since batched drawing does not add the intermediate texts
+            # of runs of combining chars to the cache.
+            self.ae((a.cursor.x, a.cursor.y), (b.cursor.x, b.cursor.y), msg)
+            self.ae(a.historybuf.count, b.historybuf.count, msg)
+            for i in range(a.historybuf.count):
+                self.ae(a.historybuf.line(i).as_ansi(), b.historybuf.line(i).as_ansi(), f'{msg} history line {i}')
+                self.ae(a.cpu_cells(-1 - i), b.cpu_cells(-1 - i), f'{msg} history line {i}')
+            for i in range(a.lines):
+                self.ae(a.linebuf.line(i).as_ansi(), b.linebuf.line(i).as_ansi(), f'{msg} line {i}')
+                self.ae(a.cpu_cells(i), b.cpu_cells(i), f'{msg} line {i}')
+                self.ae(a.linebuf.is_continued(i), b.linebuf.is_continued(i), f'{msg} line {i}')
+            self.ae(a.linebuf.dirty_lines(), b.linebuf.dirty_lines(), msg)
+
+        # A run drawn up to an existing multicell char must leave the grapheme
+        # segmentation state as it is after the last char drawn: here an unpaired
+        # regional indicator precedes the run and another one is drawn onto the
+        # wide char by the scalar path
+        ri_a, ri_b = '\U0001f1fa', '\U0001f1f8'
+        fixed = []
+        for prefix in ('', 'é', 'éü', '日'):
+            for x in range(1, 6):
+                fixed.append(
+                    (10, 2, [('bytes', f'\x1b[1;{x + 1}H'.encode()), ('draw', '日'), ('bytes', b'\x1b[H'), ('draw', ri_a), ('draw', prefix + ri_b + 'é')])
+                )
+        try:
+            for i, (cols, lines, ops) in enumerate(fixed):
+                test_set_batched_non_ascii_draw(True)
+                a = build(ops, cols, lines)
+                test_set_batched_non_ascii_draw(False)
+                b = build(ops, cols, lines)
+                compare(a, b, f'fixed={i} ops={ops}')
+            for seed in range(400):
+                rng = random.Random(seed)
+                cols, lines = rng.randint(1, 14), rng.randint(1, 6)
+                ops = ops_for(seed, cols)
+                test_set_batched_non_ascii_draw(True)
+                a = build(ops, cols, lines)
+                test_set_batched_non_ascii_draw(False)
+                b = build(ops, cols, lines)
+                compare(a, b, f'seed={seed} cols={cols} lines={lines}')
+        finally:
+            test_set_batched_non_ascii_draw(True)
+
+    def test_dirty_lines(self):
+        s = self.create_screen()
+        self.assertFalse(s.linebuf.dirty_lines())
+        s.draw('a' * (s.columns * 2))
+        self.ae(s.linebuf.dirty_lines(), [0, 1])
+        self.assertFalse(s.historybuf.dirty_lines())
+        while not s.historybuf.count:
+            s.draw('a' * (s.columns * 2))
+        self.ae(s.historybuf.dirty_lines(), list(range(s.historybuf.count)))
+        self.ae(s.linebuf.dirty_lines(), list(range(s.lines)))
+        s.cursor.x, s.cursor.y = 0, 1
+        s.insert_lines(2)
+        self.ae(s.linebuf.dirty_lines(), [0, 3, 4])
+        s.draw('a' * (s.columns * s.lines))
+        self.ae(s.linebuf.dirty_lines(), list(range(s.lines)))
+        s.cursor.x, s.cursor.y = 0, 1
+        s.delete_lines(2)
+        self.ae(s.linebuf.dirty_lines(), [0, 1, 2])
+
+        s = self.create_screen()
+        self.assertFalse(s.linebuf.dirty_lines())
+        s.erase_in_line(0, False)
+        self.ae(s.linebuf.dirty_lines(), [0])
+        s.index(), s.index()
+        s.erase_in_display(0, False)
+        self.ae(s.linebuf.dirty_lines(), [0, 2, 3, 4])
+
+        s = self.create_screen()
+        self.assertFalse(s.linebuf.dirty_lines())
+        s.insert_characters(2)
+        self.ae(s.linebuf.dirty_lines(), [0])
+        s.cursor.y = 1
+        s.delete_characters(2)
+        self.ae(s.linebuf.dirty_lines(), [0, 1])
+        s.cursor.y = 2
+        s.erase_characters(2)
+        self.ae(s.linebuf.dirty_lines(), [0, 1, 2])
+
+        # combining chars written at the start of a soft wrapped line are
+        # added to the last cell of the row above, which must be redrawn
+        for combining in ('́', '́̂'):
+            s = self.create_screen()
+            s.draw('a' * (s.columns + 2))
+            s.carriage_return()
+            s.update_only_line_graphics_data()  # marks all lines clean
+            self.assertFalse(s.linebuf.dirty_lines())
+            s.draw(combining)
+            self.ae(str(s.line(0)), 'a' * (s.columns - 1) + 'a' + combining)
+            self.ae(s.linebuf.dirty_lines(), [0, 1])
+
+    def test_scrollback_anchored_against_new_output(self):
+        # When scrolled back, lines added to the scrollback must not move the
+        # viewport. The anchoring must be applied immediately, not deferred to
+        # the next render, so that synchronized update snapshots and relative
+        # scrolls made before the next render see the correct position.
+
+        def screen(scrollback=50):
+            s = self.create_screen(cols=10, lines=3, scrollback=scrollback, cell_height=20, options={'pixel_scroll': True})
+            for i in range(40):
+                parse_bytes(s, f'row{i:03d}\r\n'.encode())
+            s.update_only_line_graphics_data()
+            return s
+
+        def visible(s):
+            return tuple(str(s.visual_line(y)) for y in range(s.lines))
+
+        # Consecutive synchronized updates before a render
+        for position in (10, 10.5):
+            with self.subTest(position=position):
+                s = screen()
+                s.scroll_to_absolute(position)
+                before = visible(s), s.scrolled_by, s.pixel_scroll_offset_y
+                parse_bytes(s, b'\x1b[?2026hnext\r\n\x1b[?2026l\x1b[?2026hmore\r\n')
+                self.ae(visible(s), before[0])
+                self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (before[1] + 2, before[2]))
+                self.assertTrue(s.pause_rendering(False, 0))
+                s.update_only_line_graphics_data()
+                self.ae(visible(s), before[0])
+                self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (before[1] + 2, before[2]))
+
+        # Relative scrolling with output received since the last render
+        for scroll in ('line', 'pixels'):
+            with self.subTest(scroll=scroll):
+                s = screen()
+                s.scroll_to_absolute(10)
+                top = str(s.visual_line(0))
+                parse_bytes(s, b'a\r\nb\r\nc\r\n')
+                self.ae(str(s.visual_line(0)), top)
+                if scroll == 'line':
+                    s.scroll(SCROLL_LINE, True)
+                else:
+                    s.fractional_scroll(-1)
+                s.update_only_line_graphics_data()
+                self.ae(str(s.visual_line(1)), top)
+
+        # The pixel offset must be cleared when pinned at the top of a full scrollback
+        s = screen(scrollback=5)
+        s.scroll_to_absolute(s.historybuf.count - 0.5)
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (s.historybuf.count - 1, 10))
+        parse_bytes(s, b'a\r\nb\r\n')
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (s.historybuf.count, 0))
+
+        # Lines removed from the scrollback by reverse scrolling must not move the viewport
+        for position in (10, 'top'):
+            with self.subTest(reverse_scroll=position):
+                s = screen()
+                s.scroll_to_absolute(s.historybuf.count if position == 'top' else position)
+                before = visible(s)
+                parse_bytes(s, b'\x1b[3+T')
+                self.assertLessEqual(s.scrolled_by, s.historybuf.count)
+                self.ae(visible(s), before)
+
+        # A smooth scroll animation must follow the anchoring, not jump back to
+        # positions computed from where it started
+        from types import SimpleNamespace
+
+        from kitty.window import ScrollAnimation, Window
+
+        s = screen()
+        s.scroll_to_absolute(10)
+        a = ScrollAnimation()
+        a.start_scrolled_by = a.last_scrolled_by = s.scrolled_by
+        a.total = -1
+        w = SimpleNamespace(screen=s, scroll_animation=a)
+        top = str(s.visual_line(0))
+        Window.scroll_animation_to(w, a.start_scrolled_by - a.total * 0.5)  # type: ignore[arg-type]
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (10, 10))
+        parse_bytes(s, b'a\r\nb\r\nc\r\n')
+        Window.scroll_animation_to(w, a.start_scrolled_by - a.total)  # type: ignore[arg-type]
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (14, 0))
+        self.ae(str(s.visual_line(1)), top)
+
+        # A hard reset clears the scrollback, so it must also reset the scroll position
+        s = screen()
+        s.scroll_to_absolute(10.5)
+        s.reset()
+        self.ae((s.historybuf.count, s.scrolled_by, s.pixel_scroll_offset_y), (0, 0, 0))
+
+        # Rewrapping on resize can shrink the scrollback below the scroll position
+        s = self.create_screen(cols=5, lines=3, scrollback=50, cell_height=20, options={'pixel_scroll': True})
+        for i in range(20):
+            parse_bytes(s, f'wrapped{i:02d}\r\n'.encode())
+        s.scroll_to_absolute(s.historybuf.count - 0.5)
+        self.assertGreater(s.pixel_scroll_offset_y, 0)
+        s.resize(3, 10)
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (s.historybuf.count, 0))
+        self.ae(str(s.visual_line(0)), 'wrapped00')
+
+        # A sub-line scroll offset at the bottom keeps following new output
+        s = screen()
+        s.scroll_to_absolute(0.5)
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (0, 10))
+        parse_bytes(s, b'a\r\nb\r\n')
+        s.update_only_line_graphics_data()
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (0, 10))
+        self.ae(str(s.visual_line(1)), 'b')
+
+    def test_apply_selection_with_paused_rendering_and_scrollback(self):
+        # Regression test: in 0.46.2 the paused-rendering branch of
+        # apply_selection passed the (possibly negative) loop variable y
+        # directly to linebuf_init_line, which interprets it as an unsigned
+        # index_type and reads ~4GB out of bounds in line_attrs[idx]. The fix
+        # translates to paused_y = y + scrolled_by and guards paused_y < 0.
+        # Real-world trigger: a TUI sending DCS =1s (DEC synchronized output)
+        # while the user has scrolled back and has an active scrollback
+        # selection.
+        s = self.create_screen(cols=10, lines=3, scrollback=50)
+        for i in range(40):
+            s.draw(f'row{i:03d}')
+            s.carriage_return()
+            s.linefeed()
+        s.scroll(20, True)
+        self.assertGreater(s.scrolled_by, 0)
+        # Selection that crosses the top of the visible area into scrollback,
+        # so the inner loop iterates with negative y.
+        s.start_selection(0, 0)
+        s.update_selection(2, 1)
+        self.assertTrue(s.has_selection())
+        before = s.current_selections()
+        self.assertTrue(s.pause_rendering(True, 5000))
+        # Must not crash and must return the same render buffer as before pausing
+        result = s.current_selections()
+        self.ae(result, before)
+        # The visible portion of the selection must have at least one byte
+        # marked (set_mask = 1 for plain selections).
+        self.assertIn(1, result)
+
+    def test_rendered_scroll_state_with_paused_rendering(self):
+        # While rendering is paused, everything drawn over the frozen text
+        # (images, cursor, scrollbar) must use the scroll state captured at
+        # pause time, not the live one, which output can change during the pause.
+        def screen(pixel_scroll=False):
+            s = self.create_screen(cols=10, lines=3, scrollback=50, cell_height=20, options={'pixel_scroll': pixel_scroll})
+            for i in range(40):
+                parse_bytes(s, f'row{i:03d}\r\n'.encode())
+            return s
+
+        def live(s):
+            return s.scrolled_by, s.pixel_scroll_offset_y, s.historybuf.count
+
+        # Not paused: the rendered state is the live state
+        s = screen()
+        self.ae(s.rendered_scroll_state(), live(s))
+        s.scroll(5, True)
+        self.ae(s.rendered_scroll_state(), live(s))
+
+        # Output arriving while scrolled back moves the live view to keep it anchored
+        s = screen()
+        s.scroll(5, True)
+        captured = live(s)
+        parse_bytes(s, b'\x1b[?2026h')
+        for i in range(4):
+            parse_bytes(s, f'new{i}\r\n'.encode())
+        self.ae(s.scrolled_by, 9)
+        self.ae(s.rendered_scroll_state(), captured)
+        parse_bytes(s, b'\x1b[?2026l')
+        self.ae(s.rendered_scroll_state(), live(s))
+        self.ae(s.scrolled_by, 9)
+
+        # Filling from the scrollback can bring the live view to the bottom
+        # while the frozen frame still shows the scrollback
+        s = screen()
+        s.scroll(1, True)
+        captured = live(s)
+        parse_bytes(s, b'\x1b[?2026h\x1b[+T')
+        self.ae((s.scrolled_by, s.historybuf.count), (0, captured[2] - 1))
+        self.ae(s.rendered_scroll_state(), captured)
+        self.assertTrue(s.pause_rendering(False))
+        self.ae(s.rendered_scroll_state(), live(s))
+
+        # Clearing the scrollback while at the bottom does not end the pause
+        s = screen()
+        captured = live(s)
+        self.assertGreater(captured[2], 0)
+        parse_bytes(s, b'\x1b[?2026h\x1b[3J')
+        self.ae(s.historybuf.count, 0)
+        self.ae(s.rendered_scroll_state(), captured)
+
+        # Scrolling the view ends the pause, so the rendered state follows it
+        s = screen()
+        parse_bytes(s, b'\x1b[?2026h')
+        s.scroll(3, True)
+        self.ae(s.rendered_scroll_state(), live(s))
+        self.ae(s.scrolled_by, 3)
+
+        # Pausing at the bottom, with output that scrolls the screen
+        s = screen()
+        captured = live(s)
+        parse_bytes(s, b'\x1b[?2026h')
+        for i in range(4):
+            parse_bytes(s, f'new{i}\r\n'.encode())
+        self.ae(s.scrolled_by, 0)
+        self.ae(s.rendered_scroll_state(), captured)
+
+        # The pixel scroll offset is captured with the scroll position
+        s = screen(pixel_scroll=True)
+        s.scroll_to_absolute(10.5)
+        captured = live(s)
+        self.ae(captured[:2], (10, 10))
+        parse_bytes(s, b'\x1b[?2026h')
+        for i in range(3):
+            parse_bytes(s, f'new{i}\r\n'.encode())
+        self.ae((s.scrolled_by, s.pixel_scroll_offset_y), (13, 10))
+        self.ae(s.rendered_scroll_state(), captured)
+        self.assertTrue(s.pause_rendering(False))
+        self.ae(s.rendered_scroll_state(), live(s))
+
+        # Without pixel scroll the rendered pixel offset is always zero
+        s = screen()
+        s.scroll(4, True)
+        parse_bytes(s, b'\x1b[?2026h')
+        self.ae(s.rendered_scroll_state(), (4, 0, s.historybuf.count))
+
+    def test_line_for_cursor_with_paused_rendering(self):
+        # The cursor is sized and colored from the cell under it as rendered.
+        # While rendering is paused that is in the snapshot, which has an extra
+        # leading row with pixel scroll and shows the scrollback when scrolled
+        # back, so screen row y is not snapshot row y.
+        def screen(pixel_scroll, scrolled_by=0):
+            s = self.create_screen(cols=10, lines=3, scrollback=50, options={'pixel_scroll': pixel_scroll})
+            for i in range(10):
+                parse_bytes(s, f'row{i:03d}\r\n'.encode())
+            parse_bytes(s, b'last')
+            if scrolled_by:
+                s.scroll(scrolled_by, True)
+            self.ae(s.scrolled_by, scrolled_by)
+            return s
+
+        def lines(s):
+            return [s.test_text_of_line_for_cursor(0, y) for y in range(s.lines)]
+
+        for pixel_scroll in (False, True):
+            for scrolled_by in (0, 2):
+                msg = f'{pixel_scroll=} {scrolled_by=}'
+                s = screen(pixel_scroll, scrolled_by)
+                live = [str(s.line(y)) for y in range(s.lines)]
+                self.ae(lines(s), live, msg)
+                self.assertTrue(s.pause_rendering(True, 5000))
+                parse_bytes(s, b'\x1b[H\x1b[2JXXXX')  # the live screen changes, the snapshot must not
+                # rows scrolled off the bottom of the frozen frame are not rendered
+                expected = [text if y + scrolled_by < s.lines else None for y, text in enumerate(live)]
+                self.ae(lines(s), expected, msg)
+                self.assertIsNone(s.test_text_of_line_for_cursor(s.columns, 0), msg)
+                self.assertIsNone(s.test_text_of_line_for_cursor(0, s.lines), msg)
+                self.assertTrue(s.pause_rendering(False))
+                self.ae(lines(s), ['XXXX', '', ''], msg)
+
+    def test_cursor_trail_after_switching_tabs(self):
+        from kitty.fast_data_types import simulate_cursor_trail_tab_switch
+        from kitty.options.utils import cursor_blink_interval, cursor_trail_start_threshold
+
+        command_start = b'\x1b]133;C\x1b\\'
+        command_end = b'\x1b]133;D;0\x1b\\'
+        for new_col, move_col, threshold, shell_marks, switch_moves, cursor_moves in (
+            (6, 7, '2', b'', False, False),
+            (7, 8, '2', b'', True, False),
+            (6, 9, '2 prompt', command_start, False, False),
+            (6, 9, '2 prompt', command_start + command_end, False, True),
+        ):
+            with self.subTest(new_col=new_col, move_col=move_col, threshold=threshold, shell_marks=shell_marks):
+                opts = {
+                    'cursor_trail': 1,
+                    'cursor_blink_interval': cursor_blink_interval('0'),
+                    'cursor_trail_start_threshold': cursor_trail_start_threshold(threshold),
+                }
+                before = self.create_screen(cols=20, lines=10, options=opts)
+                after = self.create_screen(cols=20, lines=10, options=opts)
+                parse_bytes(before, b'\x1b[6;6H')
+                parse_bytes(after, shell_marks + f'\x1b[6;{new_col}H'.encode())
+                self.ae(simulate_cursor_trail_tab_switch(before, after, move_col), (switch_moves, cursor_moves, cursor_moves))
+
+    def test_selection_uses_rendered_scroll_state(self):
+        # A selection rendered during a pause must match the frozen frame even
+        # though output has moved the live view
+        s = self.create_screen(cols=10, lines=3, scrollback=50)
+        for i in range(40):
+            parse_bytes(s, f'row{i:03d}\r\n'.encode())
+        s.scroll(5, True)
+        s.start_selection(0, 0)
+        s.update_selection(2, 1)
+        before = s.current_selections()
+        parse_bytes(s, b'\x1b[?2026h')
+        for i in range(3):
+            parse_bytes(s, f'new{i}\r\n'.encode())
+        self.ae(s.scrolled_by, 8)
+        self.ae(s.current_selections(), before)
+        parse_bytes(s, b'\x1b[?2026l')
+        after = s.current_selections()
+        self.assertFalse(s.is_selection_dirty())
+        self.ae(after, before)
+
+    def test_scrollbar_geometry(self):
+        def screen(pixel_scroll=False, scrollback=50):
+            s = self.create_screen(cols=10, lines=3, scrollback=scrollback, cell_height=20, options={'pixel_scroll': pixel_scroll})
+            for i in range(40):
+                parse_bytes(s, f'row{i:03d}\r\n'.encode())
+            return s
+
+        def expected(scrolled_by, pixel_offset, count, lines=3, cell_height=20):
+            return (scrolled_by + pixel_offset / cell_height) / max(1, count), lines / (lines + count)
+
+        def check(s, scrolled_by, pixel_offset, count, msg=''):
+            actual = s.scrollbar_geometry()
+            exp = expected(scrolled_by, pixel_offset, count)
+            for a, e in zip(actual, exp):
+                self.assertAlmostEqual(a, e, places=5, msg=msg)
+
+        # No scrollback
+        s = self.create_screen(cols=10, lines=3, scrollback=50)
+        self.ae(s.scrollbar_geometry(), (0, 1))
+
+        # Live geometry at the bottom, scrolled back and at the top
+        s = screen()
+        count = s.historybuf.count
+        self.ae(count, 38)
+        check(s, 0, 0, count, 'bottom')
+        s.scroll(5, True)
+        check(s, 5, 0, count, 'scrolled')
+        s.scroll(count, True)
+        check(s, count, 0, count, 'top')
+        self.assertAlmostEqual(s.scrollbar_geometry()[0], 1, places=5)
+
+        # The pixel scroll offset contributes a fraction of a line
+        s = screen(pixel_scroll=True)
+        s.scroll_to_absolute(10.5)
+        check(s, 10, 10, s.historybuf.count, 'pixel scroll')
+
+        # Output arriving during a pause does not move the handle
+        for pixel_scroll in (False, True):
+            with self.subTest(pixel_scroll=pixel_scroll):
+                s = screen(pixel_scroll=pixel_scroll)
+                s.scroll_to_absolute(5.5 if pixel_scroll else 5)
+                before = s.scrollbar_geometry()
+                parse_bytes(s, b'\x1b[?2026h')
+                for i in range(6):
+                    parse_bytes(s, f'new{i}\r\n'.encode())
+                self.assertGreater(s.scrolled_by, 5)
+                self.ae(s.scrollbar_geometry(), before)
+                parse_bytes(s, b'\x1b[?2026l')
+                check(s, s.scrolled_by, s.pixel_scroll_offset_y if pixel_scroll else 0, s.historybuf.count, 'after pause')
+                self.assertNotEqual(s.scrollbar_geometry(), before)
+
+        # Full scrollback: the view stops being anchored once it reaches the top
+        s = screen(scrollback=20)
+        s.scroll(15, True)
+        before = s.scrollbar_geometry()
+        parse_bytes(s, b'\x1b[?2026h')
+        for i in range(10):
+            parse_bytes(s, f'new{i}\r\n'.encode())
+        self.ae(s.scrollbar_geometry(), before)
+
+        # Changes to the scrollback size during a pause
+        s = screen()
+        s.scroll(1, True)
+        before = s.scrollbar_geometry()
+        parse_bytes(s, b'\x1b[?2026h\x1b[+T')
+        self.ae(s.scrolled_by, 0)
+        self.ae(s.scrollbar_geometry(), before)
+        s = screen()
+        before = s.scrollbar_geometry()
+        parse_bytes(s, b'\x1b[?2026h\x1b[3J')
+        self.ae(s.historybuf.count, 0)
+        self.ae(s.scrollbar_geometry(), before)
+        parse_bytes(s, b'\x1b[?2026l')
+        self.ae(s.scrollbar_geometry(), (0, 1))
+
+    def test_scrollbar_visibility(self):
+        def screen(policy, history=True):
+            s = self.create_screen(cols=10, lines=3, scrollback=50, options={'scrollbar': policy})
+            for i in range(40 if history else 1):
+                parse_bytes(s, f'row{i:03d}\r\n'.encode())
+            return s
+
+        def visibility(s):
+            return s.has_scrollbar(False), s.has_scrollbar(True)
+
+        # (not scrolled, scrolled) -> (not hovering, hovering)
+        policies = {
+            'never': ((False, False), (False, False)),
+            'always': ((True, True), (True, True)),
+            'scrolled': ((False, False), (True, True)),
+            'hovered': ((False, True), (False, True)),
+            'scrolled-and-hovered': ((False, False), (False, True)),
+            'scrolled-or-hovered': ((False, True), (True, True)),
+        }
+        for policy, (at_bottom, scrolled) in policies.items():
+            with self.subTest(policy=policy):
+                s = screen(policy)
+                self.ae(visibility(s), at_bottom)
+                s.scroll(3, True)
+                self.ae(visibility(s), scrolled)
+                # No scrollback or the alternate screen: never a scrollbar
+                self.ae(visibility(screen(policy, history=False)), (False, False))
+                s = screen(policy)
+                parse_bytes(s, b'\x1b[?1049h')
+                self.ae(visibility(s), (False, False))
+
+        # Filling from the scrollback during a pause brings the live view to
+        # the bottom, but the frozen frame is still scrolled back
+        s = screen('scrolled')
+        s.scroll(1, True)
+        self.assertTrue(s.has_scrollbar(False))
+        parse_bytes(s, b'\x1b[?2026h\x1b[+T')
+        self.ae(s.scrolled_by, 0)
+        self.assertTrue(s.has_scrollbar(False))
+        parse_bytes(s, b'\x1b[?2026l')
+        self.assertFalse(s.has_scrollbar(False))
+
+        # Clearing the scrollback during a pause
+        s = screen('always')
+        parse_bytes(s, b'\x1b[?2026h\x1b[3J')
+        self.ae(s.historybuf.count, 0)
+        self.assertTrue(s.has_scrollbar(False))
+        parse_bytes(s, b'\x1b[?2026l')
+        self.assertFalse(s.has_scrollbar(False))
+
+        # Switching screens during a pause
+        s = screen('always')
+        parse_bytes(s, b'\x1b[?2026h\x1b[?1049h')
+        self.assertTrue(s.has_scrollbar(False))
+        parse_bytes(s, b'\x1b[?2026l')
+        self.assertFalse(s.has_scrollbar(False))
+        parse_bytes(s, b'\x1b[?2026h\x1b[?1049l')
+        self.assertFalse(s.has_scrollbar(False))
+        parse_bytes(s, b'\x1b[?2026l')
+        self.assertTrue(s.has_scrollbar(False))
+
+    def test_selection_not_dirty_after_render(self):
+        # Regression test for https://github.com/kovidgoyal/kitty/issues/10714
+        # selections were considered dirty on every frame when scrolled back,
+        # causing continuous re-rendering
+        s = self.create_screen(cols=10, lines=3, scrollback=50)
+        for i in range(40):
+            s.draw(f'row{i:03d}')
+            s.carriage_return()
+            s.linefeed()
+
+        def check(msg):
+            s.current_selections()
+            self.assertFalse(s.is_selection_dirty(), msg)
+
+        s.start_selection(0, 0)
+        s.update_selection(2, 1)
+        check('not scrolled')
+        for amt in (1, 2, 5, 20):
+            s.scroll(amt, True)
+            self.assertTrue(s.is_selection_dirty())
+            check(f'scrolled by {s.scrolled_by}')
+        s.clear_selection()
+        s.start_selection(0, 0)
+        s.update_selection(2, 1)
+        check('selection in scrollback')
+        s.scroll(20, False)
+        self.assertTrue(s.is_selection_dirty())
+        check('selection above visible area')
+        s.update_selection(3, 1)
+        self.assertTrue(s.is_selection_dirty())
+        check('updated selection above visible area')
+
+    def test_large_numbers_of_combining_chars(self):
+        # The rest of test_variation_selectors is in screen_tests.json
+        s = self.create_screen()
+        s.draw('\N{HEAVY EXCLAMATION MARK SYMBOL}' + 4500 * '\N{VARIATION SELECTOR-16}')
+
+    def test_serialize(self):
+        from kitty.window import as_text
+
+        sgr0 = '\x1b[m'  # ]
+        s = self.create_screen()
+        parse_bytes(s, b'\x1b[1;91m')  # ]
+        s.draw('X')
+        parse_bytes(s, b'\x1b[0m\x1b[2m')  # ]]
+        s.draw('Y')
+        self.ae(as_text(s, True), f'{sgr0}\x1b[22;1;91mX\x1b[22;2;39mY\n\n\n\n')  # ]]
+
+        s.reset()
+        s.draw('ab' * s.columns)
+        s.carriage_return(), s.linefeed()
+        s.draw('c')
+
+        self.ae(as_text(s), 'ababababab\nc\n\n')
+        self.ae(as_text(s, True), f'{sgr0}ababa{sgr0}babab\n{sgr0}c\n\n')
+
+        s = self.create_screen(cols=2, lines=2, scrollback=2)
+        for i in range(1, 7):
+            s.select_graphic_rendition(30 + i)
+            s.draw(f'{i}' * s.columns)
+        self.ae(as_text(s, True, True), f'{sgr0}\x1b[31m11{sgr0}\x1b[32m22{sgr0}\x1b[33m33{sgr0}\x1b[34m44{sgr0}{sgr0}\x1b[35m55{sgr0}\x1b[36m66')
+        # ]]]]]]]]]]]]]]]]]]]]]
+
+        def hl(url='', id=''):
+            return '\x1b]8;{};{}\x1b\\'.format(f'id={id}' if id else '', url or '')
+
+        def set_link(url=None, id=None):
+            parse_bytes(s, hl(url, id).encode('utf-8'))
+
+        s = self.create_screen()
+        set_link('moo')
+        s.draw('X')
+        set_link()
+        self.ae(as_text(s, True), f'{sgr0}{hl("moo")}X{hl()}\n\n\n\n')
+        s.reset()
+        set_link('moo')
+        s.draw('X' * s.columns)
+        set_link()
+        self.ae(as_text(s, True), f'{sgr0}{hl("moo")}XXXXX\n{sgr0}{hl()}\n\n\n')
+
+        s.reset()
+        s.draw('a')
+        set_link('moo', 'foo')
+        s.draw('bcdef')
+        self.ae(as_text(s, True), f'{sgr0}a{hl("moo", "foo")}bcde{sgr0}f{hl()}\n\n\n')
+        set_link()
+        s.draw('gh')
+        self.ae(as_text(s, True), f'{sgr0}a{hl("moo", "foo")}bcde{sgr0}f{hl()}gh\n\n\n')
+        s.reset()
+        s.draw('a')
+        set_link('moo')
+        s.draw('bcdef')
+        self.ae(as_text(s, True), f'{sgr0}a{hl("moo")}bcde{sgr0}f{hl()}\n\n\n')
+
+    def test_serialize_unicode_hyperlink(self):
+        from kitty.window import as_text
+
+        screen = self.create_screen(cols=20, lines=3)
+        opening = '\x1b]8;id=链接;file:///tmp/中文🙂.txt\x1b\\'
+        closing = '\x1b]8;;\x1b\\'
+        link = f'{opening}X{closing}'
+        parse_bytes(screen, link.encode('utf-8'))
+        self.assertIn(link, as_text(screen, as_ansi=True).encode('utf-8').decode('utf-8'))
+
+        parse_bytes(screen, b'\r\ntext' * 4)
+        self.assertNotIn('X', as_text(screen))
+        self.assertIn(link, as_text(screen, as_ansi=True, add_history=True).encode('utf-8').decode('utf-8'))
+
+        # invalid UTF-8 is replaced by U+FFFD
+        screen = self.create_screen(cols=20, lines=3)
+        parse_bytes(screen, b'\x1b]8;id=a\xffb;http://x/\xffa\xe4\xb8b\xe4\xb8\x1b\\X\x1b]8;;\x1b\\')
+        self.assertIn('\x1b]8;id=a\ufffdb;http://x/\ufffda\ufffdb\ufffd\x1b\\X' + closing, as_text(screen, as_ansi=True))
+
+    def test_pager_history_hyperlink_export(self):
+        # The text after the scrollback pager history continues or closes the hyperlink left open at its end, the rest of
+        # this test is in screen_tests.json
+        from kitty.window import as_text, cmd_output
+
+        closing = '\x1b]8;;\x1b\\'
+        # The hyperlink ends with the last line of the pager history, or continues on the oldest line of the history
+        for linked, after, pagerhist_end, expected_ids in (
+            ('LINK', 'b\r\nc\r\nd\r\ne', 'LINK\r\n', [1, 0, 0, 0, 0]),
+            ('LINKxy', 'b\r\nc\r\nd', 'LINK\r', [1, 1, 0, 0, 0]),
+        ):
+            s = self.create_screen(cols=4, lines=2, scrollback=1)
+            parse_bytes(s, f'\x1b]133;A\x07$ p\r\n\x1b]133;C\x07\x1b]8;;http://A\x1b\\{linked}{closing}\r\n{after}'.encode())
+            self.assertTrue(s.historybuf.pagerhist_as_text().endswith(pagerhist_end))
+            for output, first_row in ((as_text(s, as_ansi=True, add_history=True), 1), (cmd_output(s, as_ansi=True), 0)):
+                with self.subTest(linked=linked, first_row=first_row):
+                    self.ae(output.count(closing), 1)
+                    replay = self.create_screen(cols=4, lines=8)
+                    parse_bytes(replay, output.replace('\n', '\r\n').encode())
+                    rows = range(first_row, first_row + len(expected_ids))
+                    self.ae([replay.line(y).hyperlink_ids()[0] for y in rows], expected_ids)
+            self.assertNotIn('\x1b', as_text(s, add_history=True))
+
+    def test_truncated_pager_history_hyperlink_export(self):
+        from kitty.window import as_text, cmd_output
+
+        opening, closing = '\x1b]8;;http://A\x1b\\', '\x1b]8;;\x1b\\'
+        s = self.create_screen(cols=4, lines=2, scrollback=2, options={'scrollback_pager_history_size': 24})
+        parse_bytes(s, f'\x1b]133;A\x07$ p\r\n\x1b]133;C\x07{opening}aaaa\r\nbbbb\r\ncccc\r\ndddd\r\neeee{closing}\r\np\r\nq'.encode())
+        self.ae(s.historybuf.pagerhist_as_text(), 'aaaa\r\n\x1b[mbbbb\r\n\x1b[mcccc\r\n')
+        for name, output in (('scrollback', as_text(s, as_ansi=True, add_history=True)), ('command', cmd_output(s, as_ansi=True))):
+            with self.subTest(export=name):
+                replay = self.create_screen(cols=4, lines=7)
+                parse_bytes(replay, output.replace('\n', '\r\n').encode())
+                self.ae([str(replay.line(y)) for y in range(3, 7)], ['dddd', 'eeee', 'p', 'q'])
+                self.ae([replay.line(y).hyperlink_ids()[0] for y in range(3, 7)], [1, 1, 0, 0])
+
+    def test_wrapping_serialization(self):
+        from kitty.window import as_text
+
+        s = self.create_screen(cols=2, lines=2, scrollback=2, options={'scrollback_pager_history_size': 128})
+        s.draw('ū̀abbccddeefū̀')
+        self.ae(as_text(s, add_history=True), 'ū̀abbccddeefū̀')
+        self.assertNotIn('\n', as_text(s, add_history=True, as_ansi=True))
+
+        s = self.create_screen(cols=2, lines=2, scrollback=2, options={'scrollback_pager_history_size': 128})
+        s.draw('1'), s.carriage_return(), s.linefeed()
+        s.draw('2'), s.carriage_return(), s.linefeed()
+        s.draw('3'), s.carriage_return(), s.linefeed()
+        s.draw('4'), s.carriage_return(), s.linefeed()
+        s.draw('5'), s.carriage_return(), s.linefeed()
+        s.draw('6'), s.carriage_return(), s.linefeed()
+        s.draw('7')
+        self.ae(as_text(s, add_history=True), '1\n2\n3\n4\n5\n6\n7')
+
+        s = self.create_screen(cols=2, lines=2, scrollback=2, options={'scrollback_pager_history_size': 128})
+        s.draw('aabb')
+        s.cursor.y = 0
+        s.carriage_return(), s.linefeed()
+        self.ae(as_text(s, add_history=True), 'aabb')
+
+        s = self.create_screen(cols=2, lines=2, scrollback=2, options={'scrollback_pager_history_size': 128})
+        s.draw('a'), s.carriage_return(), s.linefeed()
+        s.cursor.y = 0
+        s.draw('aabb')
+        self.ae(as_text(s), 'aabb')
+        s = self.create_screen(cols=2, lines=2, scrollback=2, options={'scrollback_pager_history_size': 128})
+        s.draw('a😀')
+        self.ae(as_text(s), 'a😀')
+
+    def test_user_marking(self):
+
+        def cells(*a, y=0, mark=3):
+            return [(x, y, mark) for x in a]
+
+        s = self.create_screen()
+        s.draw('abaa')
+        s.carriage_return(), s.linefeed()
+        s.draw('xyxyx')
+        s.set_marker(marker_from_regex('a', 3))
+        self.ae(s.marked_cells(), cells(0, 2, 3))
+        s.set_marker()
+        self.ae(s.marked_cells(), [])
+
+        def mark_x(text):
+            col = 0
+            for i, c in enumerate(text):
+                if c == 'x':
+                    col += 1
+                    yield i, i, col
+
+        s.set_marker(marker_from_function(mark_x))
+        self.ae(s.marked_cells(), [(0, 1, 1), (2, 1, 2), (4, 1, 3)])
+        s = self.create_screen(lines=5, scrollback=10)
+        for i in range(15):
+            s.draw(str(i))
+            if i != 14:
+                s.carriage_return(), s.linefeed()
+        s.set_marker(marker_from_regex(r'\d+', 3))
+        for i in range(10):
+            self.assertTrue(s.scroll_to_next_mark())
+            self.ae(s.scrolled_by, i + 1)
+        self.ae(s.scrolled_by, 10)
+        for i in range(10):
+            self.assertTrue(s.scroll_to_next_mark(0, False))
+            self.ae(s.scrolled_by, 10 - i - 1)
+        self.ae(s.scrolled_by, 0)
+
+        s = self.create_screen()
+        s.draw('🐈ab')
+        s.set_marker(marker_from_regex('🐈', 3))
+        self.ae(s.marked_cells(), cells(0, 1))
+        s.set_marker(marker_from_regex('🐈a', 3))
+        self.ae(s.marked_cells(), cells(0, 1, 2))
+        s.set_marker(marker_from_regex('a', 3))
+        self.ae(s.marked_cells(), cells(2))
+        s = self.create_screen(cols=20)
+        s.tab()
+        s.draw('ab')
+        s.set_marker(marker_from_regex('a', 3))
+        self.ae(s.marked_cells(), cells(8))
+        s.set_marker(marker_from_regex('\t', 3))
+        self.ae(s.marked_cells(), cells(*range(8)))
+        s = self.create_screen()
+        s.cursor.x = 2
+        s.draw('x')
+        s.cursor.x += 1
+        s.draw('x')
+        s.set_marker(marker_from_function(mark_x))
+        self.ae(s.marked_cells(), [(2, 0, 1), (4, 0, 2)])
+        # Test CJK/wide characters not at position 0 (issue #9705)
+        s = self.create_screen(cols=20)
+        s.draw('テスト世界')
+        s.set_marker(marker_from_regex('テ', 3))
+        self.ae(s.marked_cells(), cells(0, 1))
+        s.set_marker(marker_from_regex('世', 3))
+        self.ae(s.marked_cells(), cells(6, 7))
+        s.set_marker(marker_from_text('世界', 3))
+        self.ae(s.marked_cells(), cells(6, 7, 8, 9))
+        s = self.create_screen(cols=20)
+        s.draw('ABテCD世EF')
+        s.set_marker(marker_from_regex('テ', 3))
+        self.ae(s.marked_cells(), cells(2, 3))
+        s.set_marker(marker_from_regex('世', 3))
+        self.ae(s.marked_cells(), cells(6, 7))
+
+    def test_automatic_hyperlink_collection(self) -> None:
+        s = self.create_screen()
+        for i in range(1, 2 * 8192 + 3):
+            url = f'https://example.test/{i}'
+            parse_bytes(s, f'\r\x1b]8;;{url}\x1b\\L\x1b]8;;\x1b\\'.encode())
+            self.ae(s.hyperlink_at(0, 0), url)
+        self.assertLess(len(s.hyperlinks_as_set()), 8192)
+
+    def test_hyperlink_collection_of_paused_cells(self) -> None:
+        # The cells of the snapshot taken when rendering is paused follow the
+        # renumbering of the hyperlinks and keep theirs alive
+        s = self.create_screen(cols=6, lines=2)
+        parse_bytes(s, b'\x1b]8;;http://X\x1b\\x\x1b]8;;\x1b\\\r\n\x1b]8;;http://A\x1b\\a\x1b]8;;\x1b\\')
+        self.assertTrue(s.pause_rendering(True, 5000))
+        parse_bytes(s, b'\x1b[H\x1b[2K')  # http://X is now only in the snapshot
+        s.garbage_collect_hyperlink_pool()
+        self.ae(s.test_hyperlink_of_line_for_cursor(0, 0), 'http://X')
+        self.ae(s.test_hyperlink_of_line_for_cursor(0, 1), 'http://A')
+        self.assertTrue(s.pause_rendering(False))
+        self.assertIsNone(s.test_hyperlink_of_line_for_cursor(0, 0))
+        self.ae(s.test_hyperlink_of_line_for_cursor(0, 1), 'http://A')
+        # The overlay cells are in test_hyperlink_collection_of_overlay_cells in fonts.py, as they need rendering
+
+    def test_text_cache_garbage_collection(self):
+        # The rest of this test is in screen_tests.json
+        # unique multi-codepoint cell texts, single width base + combining mark
+        def unique_text(i):
+            return chr(0x100 + i // 0x70) + chr(0x300 + i % 0x70)
+
+        # the periodic GC keeps the cache bounded when unique cell texts
+        # are continuously created and scrolled out, as in the DoS scenario
+        s = self.create_screen()
+        num = 3 * 8192 + 100
+        for i in range(num):
+            s.draw(unique_text(i))
+        self.assertLess(s.text_cache_count(), 8192 + 2 * s.lines * s.columns)
+        self.ae(str(s.line(s.cursor.y)).rstrip()[-2:], unique_text(num - 1))
+
+    def test_osc_52(self):
+        s = self.create_screen()
+        c = s.callbacks
+
+        def send(what: str):
+            return parse_bytes(s, f'\033]52;p;{what}\a'.encode('ascii'))
+
+        def t(q, *expected):
+            c.clear()
+            send(q)
+            del q
+            t.ex = list(expected)
+            del expected
+            try:
+                self.ae(tuple(map(len, c.cc_buf)), tuple(map(len, t.ex)))
+                self.ae(c.cc_buf, t.ex)
+            finally:
+                del t.ex
+
+        # A payload larger than the parser buffer is split, the rest is in screen_tests.json
+        t('a' * VT_PARSER_BUFFER_SIZE, ('p;' + 'a' * (VT_PARSER_BUFFER_SIZE - 8), True), (';' + 'a' * 8, False))
+
+    def test_detect_url(self):
+        detect_url(self)
+        detect_url(self, scale=2)
+
+    def test_detect_url_regex(self):
+        # The rest of this test is detect_url_regex in screen_tests.json
+        def screen(*patterns, cols=30, lines=5, scrollback=5):
+            return self.create_screen(cols=cols, lines=lines, scrollback=scrollback, options={'detect_url_regex': {p: p for p in patterns}})
+
+        def ae(s, expected, x, y=0):
+            s.detect_url(x, y)
+            self.ae(expected, ''.join(s.text_for_marked_url()))
+
+        # invalid expressions are ignored, with an error logged to stderr by C code
+        with tempfile.TemporaryFile() as f:
+            orig_stderr = os.dup(2)
+            os.dup2(f.fileno(), 2)
+            try:
+                s = screen('(', 'foo')
+            finally:
+                os.dup2(orig_stderr, 2)
+                os.close(orig_stderr)
+            f.seek(0)
+            self.assertIn(b'Ignoring invalid detect_url_regex: (', f.read())
+        s.draw('a foo')
+        ae(s, 'foo', 2)
+
+    def test_prompt_marking(self):
+        # The rest of this test is in screen_tests.json, this is the output of
+        # commands that includes the pager history
+        def draw_prompt(x):
+            parse_bytes(s, b'\033]133;A\007'), s.draw(f'$ {x}'), s.carriage_return(), s.index()
+
+        def draw_output(n):
+            parse_bytes(s, b'\033]133;C\007')
+            for i in range(n):
+                s.draw(f'{i}'), s.index(), s.carriage_return()
+
+        def lco(which=0):
+            a = []
+            if s.cmd_output(which, a.append):
+                pht = pagerhist(s, upto_output_start=True)
+                if pht:
+                    a.insert(0, pht)
+            return ''.join(a)
+
+        for which in (0, 3):
+            s = self.create_screen()
+            draw_prompt('p1')
+            draw_output(30)
+            self.ae(tuple(map(int, lco(which).split())), tuple(range(0, 30)))
+
+    def test_cmd_output_is_latest(self):
+        # Whether the output is that of the last command run, whose cmdline
+        # kitty knows, see Window.cmd_output_title()
+        s = self.create_screen(cols=10, lines=10, scrollback=20)
+
+        def command(name, lines):
+            parse_bytes(s, f'\x1b]133;A\x07$ {name}\r\n\x1b]133;C\x07'.encode())
+            for i in range(lines):
+                s.draw(f'{name}{i}'), s.carriage_return(), s.index()
+
+        def check(*expected):
+            # last run, first on screen, last visited, last non-empty
+            self.ae(tuple(s.cmd_output_is_latest(which) for which in (0, 1, 2, 3)), expected)
+
+        command('a', 2)
+        command('b', 2)
+        parse_bytes(s, b'\x1b]133;A\x07$ ')
+        check(True, False, False, True)
+        # a command with no output, the output shown is that of b, not of c
+        command('c', 0)
+        parse_bytes(s, b'\x1b]133;A\x07$ ')
+        check(False, False, False, False)
+        # a command that is running
+        command('d', 1)
+        check(True, False, False, True)
+        with self.assertRaises(KeyError):
+            s.cmd_output_is_latest(9)
+        parse_bytes(s, b'\x1b[?1049h')
+        check(False, False, False, False)
+
+    def test_command_and_alternate_screen_state(self):
+        # Used by custom shaders
+        s = self.create_screen()
+        self.assertFalse(s.command_running)
+        self.ae((s.command_started_at, s.command_finished_at), (0, 0))
+        parse_bytes(s, b'\033]133;A\007')  # a prompt with no running command finishes nothing
+        self.ae(s.command_finished_at, 0)
+        parse_bytes(s, b'\033]133;C\007')
+        self.assertTrue(s.command_running)
+        started = s.command_started_at
+        self.assertGreater(started, 0)
+        self.ae(s.command_finished_at, 0)
+        parse_bytes(s, b'\033]133;A;k=s\007')  # a secondary prompt does not finish the command
+        self.assertTrue(s.command_running)
+        parse_bytes(s, b'\033]133;D;0\007')
+        self.assertFalse(s.command_running)
+        finished = s.command_finished_at
+        self.assertGreaterEqual(finished, started)
+        parse_bytes(s, b'\033]133;A\007')  # the prompt after D does not finish it again
+        self.ae(s.command_finished_at, finished)
+        parse_bytes(s, b'\033]133;C\007')
+        self.assertTrue(s.command_running)
+        parse_bytes(s, b'\033]133;A\007')  # a shell that does not send D
+        self.assertFalse(s.command_running)
+        self.assertGreaterEqual(s.command_finished_at, s.command_started_at)
+
+        self.ae((s.alternate_screen_entered_at, s.alternate_screen_exited_at), (0, 0))
+        parse_bytes(s, b'\033[?1049h')
+        self.assertTrue(s.is_using_alternate_linebuf())
+        entered = s.alternate_screen_entered_at
+        self.assertGreater(entered, 0)
+        self.ae(s.alternate_screen_exited_at, 0)
+        parse_bytes(s, b'\033[?1049h')  # already on the alternate screen
+        self.ae(s.alternate_screen_entered_at, entered)
+        parse_bytes(s, b'\033[?1049l')
+        self.assertFalse(s.is_using_alternate_linebuf())
+        self.assertGreaterEqual(s.alternate_screen_exited_at, entered)
+
+    def test_dump_lines_continued(self):
+        s = self.create_screen(cols=5, lines=3, scrollback=5)
+        s.draw('abcdefgh')
+        s.carriage_return(), s.linefeed()
+        s.draw('xy')
+        for which_screen in (0, 1):
+            accum = []
+            s.dump_lines_with_attrs(accum.append, which_screen)
+            lines = re.sub(r'\x1b\[[\d;]*m', '', ''.join(accum)).splitlines()
+            rows = [x for x in lines if re.match(r'-?\d+: ', x)]
+            if which_screen == 0:
+                self.ae(len(rows), 3)
+                self.assertIn('continued', rows[1])
+            for i, row in enumerate(rows):
+                self.assertEqual('continued' in row, which_screen == 0 and i == 1, row)
+
+    def test_live_mark_colors(self):
+        from kitty.fast_data_types import COLOR_LAYER_GLOBAL, MARK_MASK, patch_color_profiles
+
+        opts = self.set_options({'palette_generate': 'fixed'})
+        profiles = tuple(ColorProfile(opts) for _ in range(3))
+        marks = range(1, MARK_MASK + 1)
+        channels = ('foreground', 'background')
+
+        def configured():
+            return [[int(getattr(opts, f'mark{m}_{ch}')) for ch in channels] for m in marks]
+
+        def ae(cp, expected):
+            self.ae([list(pair) for pair in cp.test_mark_colors()], expected)
+
+        for cp in profiles:
+            ae(cp, configured())
+        # Patch all marks in the first two profiles, the third must be unaffected
+        for base in (0x123400, 0x567800):
+            spec = {f'mark{m}_{ch}': base + 2 * m + j for m in marks for j, ch in enumerate(channels)}
+            patch_color_profiles(spec, None, profiles[:2], COLOR_LAYER_GLOBAL)
+            expected = [[spec[f'mark{m}_{ch}'] for ch in channels] for m in marks]
+            for cp in profiles[:2]:
+                ae(cp, expected)
+            ae(profiles[2], configured())
+        # Patching a single channel of a single mark must not affect the others
+        for i, m in enumerate(marks):
+            for j, ch in enumerate(channels):
+                expected[i][j] = 0xABCD00 + 2 * i + j
+                patch_color_profiles({f'mark{m}_{ch}': expected[i][j]}, None, profiles[:1], COLOR_LAYER_GLOBAL)
+                ae(profiles[0], expected)
+        for reset in (False, True):
+            profiles[0].reload_from_opts(opts, reset_overriden_colors=reset)
+            ae(profiles[0], configured())
+
+    def test_mark_color_layers(self):
+        from kitty.fast_data_types import COLOR_LAYER_GLOBAL, COLOR_LAYER_OVERRIDE, COLOR_LAYER_SESSION, COLOR_LAYER_WINDOW, patch_color_profiles
+
+        opts = self.set_options({'palette_generate': 'fixed'})
+        s = self.create_screen()
+        cp = s.color_profile
+        cp.reload_from_opts(opts)
+        configured = cp.test_mark_colors()
+
+        def theme(bg, layer=COLOR_LAYER_GLOBAL, clear=False, profile=cp):
+            patch_color_profiles({'mark1_background': bg}, None, (profile,), layer, clear)
+
+        def check(bg, profile=cp):
+            # only the background of mark1 is ever changed
+            self.ae(profile.test_mark_colors(), ((configured[0][0], bg),) + configured[1:])
+
+        theme(1)
+        check(1)
+        self.assertNotIn('mark1_background', cp.as_dict())
+        # colors set by the program survive changes to the configured colors
+        theme(2, COLOR_LAYER_OVERRIDE)
+        theme(3)
+        check(2)
+        # and are restored by popping the color stack and removed by a full reset
+        parse_bytes(s, b'\x1b[#P')
+        theme(4, COLOR_LAYER_OVERRIDE)
+        check(4)
+        parse_bytes(s, b'\x1b[#Q')
+        check(2)
+        parse_bytes(s, b'\x1bc')
+        check(3)
+        # window layer colors survive changes to the global layer and full reset
+        theme(5, COLOR_LAYER_WINDOW)
+        theme(6)
+        check(5)
+        self.ae(cp.as_dict()['mark1_background'], 5)
+        self.assertNotIn('mark1_foreground', cp.as_dict())
+        theme(7, COLOR_LAYER_OVERRIDE)
+        parse_bytes(s, b'\x1bc')
+        check(5)
+        # session layer colors are above the window layer
+        theme(8, COLOR_LAYER_SESSION)
+        check(8)
+        cp.reset_layer(COLOR_LAYER_SESSION)
+        check(5)
+        # reloading from opts keeps the window layer, and program colors unless reset
+        theme(9, COLOR_LAYER_OVERRIDE)
+        cp.reload_from_opts(opts, reset_overriden_colors=False)
+        check(9)
+        cp.reload_from_opts(opts)
+        check(5)
+        # copying colors copies all layers
+        theme(10, COLOR_LAYER_OVERRIDE)
+        s2 = self.create_screen()
+        s2.copy_colors_from(s)
+        check(10, s2.color_profile)
+        parse_bytes(s2, b'\x1bc')
+        check(5, s2.color_profile)
+        parse_bytes(s, b'\x1bc')
+        cp.reset_layer(COLOR_LAYER_WINDOW)
+        check(configured[0][1])
+        # changing the global layer and clearing upper layers replaces colors
+        # from all layers above it, like set-colors --configured
+        theme(11, COLOR_LAYER_WINDOW)
+        theme(12, COLOR_LAYER_SESSION)
+        theme(13, COLOR_LAYER_OVERRIDE)
+        theme(14, clear=True)
+        check(14)
+        cp.reset_layer(COLOR_LAYER_SESSION)
+        cp.reset_layer(COLOR_LAYER_WINDOW)
+        check(14)
+        self.assertNotIn('mark1_background', cp.as_dict())
+
+    def test_pty_color_profile(self):
+        with self.create_pty() as pty:
+            parse_bytes(pty.screen, b'\x1b]11;#123456\x07\x1b]11;?\x07')
+            self.ae(pty.screen.color_profile.default_bg, Color(0x12, 0x34, 0x56))
+            self.ae(pty.callbacks.wtcbuf, b'\x1b]11;rgb:1212/3434/5656\x1b\\')
+
+    def test_color_profile(self):
+        from kitty.fast_data_types import COLOR_LAYER_WINDOW, NULL_COLOR_VALUE, patch_color_profiles
+
+        self.ae(NULL_COLOR_VALUE, 0xFFFFFFFF)
+        opts = self.set_options({'palette_generate': 'fixed'})
+        c = ColorProfile(opts)
+        for i in range(8):
+            col = getattr(opts, f'color{i}')
+            self.ae(c.as_color(i << 8 | 1), col)
+        for i in range(16, 256):
+            self.assertIsNone(getattr(opts, f'color{i}'))
+        self.ae(c.as_color(255 << 8 | 1), Color(0xEE, 0xEE, 0xEE))
+        s = self.create_screen()
+        s.color_profile.reload_from_opts(opts)
+
+        def q(send, expected=None):
+            s.callbacks.clear()
+            parse_bytes(s, b'\x1b]21;' + ';'.join(f'{k}={v}' for k, v in send.items()).encode() + b'\a')
+            self.ae(s.callbacks.color_control_responses, [expected] if expected else [])
+
+        # whether colors are changed, for the screen to be redrawn
+        from kitty.window import color_control
+
+        for payload, changed in {
+            'foreground=red': True,
+            'cursor=': True,
+            'foreground': True,
+            '1=red': True,
+            '20=': True,
+            '1': True,
+            'transparent_background_color1=red': True,
+            'transparent_background_color1': True,
+            'foreground=?': False,
+            '1=?': False,
+            'foreground=nonsense': False,
+            '1=nonsense': False,
+            'foreground=': False,
+            'transparent_background_color1=?': False,
+            'transparent_background_color1=nonsense': False,
+            'nonsense=red': False,
+            # the kitty specific colors can only be queried
+            'url_color=red': False,
+            'url_color': False,
+            'scrollbar_track_color=': False,
+        }.items():
+            self.ae(color_control(ColorProfile(), 21, payload)[1], changed, payload)
+
+        # numbers of any length are handled, the ones too large ignored, as in Go
+        from kitty.fast_data_types import base64_encode
+        from kitty.window import color_table_control
+
+        huge, padded = '1' * 5000, '0' * 5000 + '5'
+        cp = ColorProfile()
+        responses: list[str] = []
+        self.assertFalse(color_table_control(cp, 4, f'{huge};red;{padded};?', responses))
+        self.ae(responses, ['4;5;rgb:cbcb/1e1e/d1d1'])
+        self.assertTrue(color_table_control(cp, 104, f'{huge};{padded}', responses))
+        self.ae(
+            color_control(cp, 21, f'{huge}=?;{padded}=?;transparent_background_color{padded[:-1]}1=?')[0],
+            f'21;unknown={base64_encode(huge).decode()};{padded}=rgb:cb/1e/d1;transparent_background_color{padded[:-1]}1=',
+        )
+
+        # Unknown fields must be reported with their name base64 encoded, not echoed back
+        # verbatim, to prevent using this escape code to emit arbitrary printable ASCII text
+        q(
+            {k: '?' for k in 'background foreground 213 unknown'.split()},
+            {'background': opts.background, 'foreground': opts.foreground, '213': Color(255, 135, 255), 'unknown': ['unknown']},
+        )
+        q(
+            {'arbitrary text!': '?', ' 5 ': '?', 'transparent_background_colorX': '?'},
+            {'unknown': ['arbitrary text!', ' 5 ', 'transparent_background_colorX']},
+        )
+        q({'background': 'aquamarine'})
+        q(
+            {'background': '?', 'selection_background': '?'},
+            {'background': Color.parse_color('Aquamarine'), 'selection_background': s.color_profile.highlight_bg},
+        )
+        q({'selection_background': ''})
+        self.assertIsNone(s.color_profile.highlight_bg)
+        q({'selection_background': '?'}, {'selection_background': ''})
+        self.assertTrue(s.color_profile.palette_color_is_generated(213))
+        opts = self.set_options({'palette_generate': 'semantic'})
+        q({'213': ''})
+        q({'213': '?'}, {'213': Color(216, 125, 215)})
+        self.assertTrue(s.color_profile.palette_color_is_generated(213))
+        s.color_profile.reload_from_opts(opts)
+        q({'transparent_background_color9': '?'}, {'unknown': ['transparent_background_color9']})
+        q({'transparent_background_color2': '?'}, {'transparent_background_color2': ''})
+        q({'transparent_background_color2': 'red@0.5'})
+        q({'transparent_background_color2': '?'}, {'transparent_background_color2': (Color(255, 0, 0), 0.5)})
+        q({'transparent_background_color2': '#ffffff@-1'})
+        q({'transparent_background_color2': '?'}, {'transparent_background_color2': (Color(255, 255, 255), 1.0)})
+        opts.color114 = Color(1, 1, 4)
+        s.color_profile.reload_from_opts(opts)
+        self.assertTrue(s.color_profile.palette_color_is_generated(213))
+        self.assertFalse(s.color_profile.palette_color_is_generated(114))
+        q({'213': '?'}, {'213': Color(216, 125, 215)})
+        patch_color_profiles({'background': Color(255, 255, 255), 'foreground': Color(0, 0, 0)}, (), (s.color_profile,), True)
+        self.assertTrue(s.color_profile.palette_color_is_generated(213))
+        self.assertFalse(s.color_profile.palette_color_is_generated(114))
+        # the generated colors are re-generated from the new configured colors
+        opts.background, opts.foreground = Color(255, 255, 255), Color(0, 0, 0)
+        q({'213': '?'}, {'213': ColorProfile(opts).as_color(213 << 8 | 1)})
+        # as_dict() uses the same names as kitty.conf
+        patch_color_profiles({'cursor_text_color': 0x123456, 'cursor': 0xABCDEF}, None, (s.color_profile,), COLOR_LAYER_WINDOW)
+        d = s.color_profile.as_dict()
+        self.ae((d['cursor_text_color'], d['cursor']), (0x123456, 0xABCDEF))
+        self.assertNotIn('cursor_text', d)
+
+        # the kitty specific colors, as kitty draws them for the window, which
+        # programs cannot set
+        from kitty.fast_data_types import patch_global_colors
+        from kitty.options.utils import scrollbar_color
+
+        opts = self.set_options(
+            {'url_color': Color(0x12, 0x34, 0x56), 'scrollbar_handle_color': scrollbar_color('foreground'), 'scrollbar_track_color': scrollbar_color('#00ff00')}
+        )
+        s.color_profile.reload_from_opts(opts)
+        kitty_keys = {'url_color': '?', 'scrollbar_handle_color': '?', 'scrollbar_track_color': '?'}
+        q(kitty_keys, {'url_color': Color(0x12, 0x34, 0x56), 'scrollbar_handle_color': s.color_profile.default_fg, 'scrollbar_track_color': Color(0, 255, 0)})
+        q({'url_color': 'red', 'scrollbar_track_color': ''})
+        q({'url_color': '?'}, {'url_color': Color(0x12, 0x34, 0x56)})
+        # the selection background, which is not defined for reverse video selections
+        opts = self.set_options({'scrollbar_handle_color': scrollbar_color('selection_background')})
+        s.color_profile.reload_from_opts(opts)
+        q({'scrollbar_handle_color': '?'}, {'scrollbar_handle_color': s.color_profile.highlight_bg})
+        s.color_profile.highlight_bg = None
+        q({'scrollbar_handle_color': '?'}, {'scrollbar_handle_color': ''})
+        # as changed by set-colors, even without --configured
+        patch_global_colors({'scrollbar_handle_color': scrollbar_color('#0000ff')}, False)
+        q({'scrollbar_handle_color': '?'}, {'scrollbar_handle_color': Color(0, 0, 255)})
+        # the colors of the tab bar, those of the options without a tab bar,
+        # otherwise those it draws, which set-colors changes
+        tab_keys = {'active_tab_foreground': '?', 'active_tab_background': '?', 'inactive_tab_foreground': '?', 'inactive_tab_background': '?'}
+        opts = self.set_options({'active_tab_background': Color(1, 2, 3), 'inactive_tab_foreground': Color(4, 5, 6)})
+        q(
+            tab_keys,
+            {
+                'active_tab_foreground': opts.active_tab_foreground,
+                'active_tab_background': Color(1, 2, 3),
+                'inactive_tab_foreground': Color(4, 5, 6),
+                'inactive_tab_background': opts.inactive_tab_background,
+            },
+        )
+        q({'active_tab_background': 'red', 'inactive_tab_foreground': ''})
+        drawn = {k: Color(i, i, i) for i, k in enumerate(tab_keys)}
+        response, changed = color_control(s.color_profile, 21, 'active_tab_background=?;inactive_tab_foreground=?', lambda: drawn)
+        self.ae((response, changed), ('21;active_tab_background=rgb:01/01/01;inactive_tab_foreground=rgb:02/02/02', False))
+
+    def test_color_layers(self):
+        from kitty.fast_data_types import COLOR_LAYER_GLOBAL, COLOR_LAYER_OVERRIDE, COLOR_LAYER_WINDOW, patch_color_profiles
+
+        opts = self.set_options({'palette_generate': 'fixed'})
+        s = self.create_screen()
+        cp = s.color_profile
+        cp.reload_from_opts(opts)
+        red, green, blue, white, black = Color(255, 0, 0), Color(0, 255, 0), Color(0, 0, 255), Color(255, 255, 255), Color(0, 0, 0)
+        dark = {'background': int(black), 'foreground': int(white), 'color1': int(Color(1, 1, 1)), 'color2': int(Color(2, 2, 2))}
+        light = {'background': int(white), 'foreground': int(black), 'color1': int(Color(11, 11, 11)), 'color2': int(Color(12, 12, 12))}
+
+        def pal(i):
+            return cp.as_color(i << 8 | 1)
+
+        def osc21(**kw):
+            parse_bytes(s, b'\x1b]21;' + ';'.join(f'{k}={v}' for k, v in kw.items()).encode() + b'\a')
+
+        def theme(spec, layer=COLOR_LAYER_GLOBAL, clear=False, tbc=None):
+            patch_color_profiles(spec, tbc, (cp,), layer, clear)
+
+        def check(bg, fg, c1, c2):
+            self.ae((cp.default_bg, cp.default_fg, pal(1), pal(2)), (bg, fg, c1, c2))
+
+        theme(dark)
+        check(black, white, Color(1, 1, 1), Color(2, 2, 2))
+        # colors set by the program survive changes to the configured colors
+        osc21(background='#ff0000', **{'1': '#00ff00'})
+        theme(light)
+        check(red, black, green, Color(12, 12, 12))
+        # the configured background ignores the background set by the program
+        self.ae(cp.configured_default_bg, white)
+        # and are reset to the new configured colors
+        parse_bytes(s, b'\x1b]21;background;1\a')
+        check(white, black, Color(11, 11, 11), Color(12, 12, 12))
+
+        # the color stack restores the current configured colors for colors
+        # not set by the program
+        theme(dark)
+        osc21(**{'2': '#0000ff'})
+        parse_bytes(s, b'\x1b[#P')
+        osc21(background='#ff0000', foreground='#00ff00', **{'1': '#ff0000', '2': '#00ff00'})
+        theme(light)
+        check(red, green, red, green)
+        parse_bytes(s, b'\x1b[#Q')
+        check(white, black, Color(11, 11, 11), blue)
+        cp.reset_color(2)
+        check(white, black, Color(11, 11, 11), Color(12, 12, 12))
+
+        # window layer colors survive changes to the global layer and are reset to
+        theme({'background': int(blue), 'color2': int(red)}, COLOR_LAYER_WINDOW)
+        check(blue, black, Color(11, 11, 11), red)
+        self.ae(cp.as_dict()['background'], int(blue))
+        self.assertNotIn('foreground', cp.as_dict())
+        theme(dark)
+        check(blue, white, Color(1, 1, 1), red)
+        osc21(background='#00ff00', **{'2': '#00ff00'})
+        check(green, white, Color(1, 1, 1), green)
+        self.ae(cp.configured_default_bg, blue)
+        parse_bytes(s, b'\x1b]21;background;2\a')
+        check(blue, white, Color(1, 1, 1), red)
+        osc21(background='#00ff00', **{'2': '#00ff00'})
+        parse_bytes(s, b'\x1bc')  # full reset
+        check(blue, white, Color(1, 1, 1), red)
+        # window layer survives reloading the global layer from opts
+        osc21(background='#00ff00')
+        cp.reload_from_opts(opts)
+        check(blue, opts.foreground, opts.color1, red)
+        theme(dark)
+        # copying colors copies all layers
+        s2 = self.create_screen()
+        s2.copy_colors_from(s)
+        theme(light)
+        patch_color_profiles(light, None, (s2.color_profile,), COLOR_LAYER_GLOBAL)
+        self.ae((s2.color_profile.default_bg, s2.color_profile.default_fg, s2.color_profile.as_color(2 << 8 | 1)), (blue, black, red))
+
+        # changing the global layer and clearing upper layers replaces colors
+        # from the window layer and the program, like set-colors --configured
+        osc21(foreground='#ff0000', **{'1': '#ff0000'})
+        check(blue, red, red, red)
+        theme({'foreground': int(green), 'color1': int(green)}, clear=True)
+        check(blue, green, green, red)
+        theme({'background': int(white), 'color2': int(white)}, clear=True)
+        check(white, green, green, white)
+        self.assertNotIn('background', cp.as_dict())
+        # the override layer is like set-colors without --configured
+        theme({'background': int(red), 'color2': int(red)}, COLOR_LAYER_OVERRIDE)
+        theme(dark)
+        check(red, white, Color(1, 1, 1), red)
+
+        # transparent background colors
+        theme(dark, tbc=((Color(1, 2, 3), 0.5),))
+        self.ae(cp.get_transparent_background_color(0), (Color(1, 2, 3), 0.5))
+        osc21(transparent_background_color1='#ff0000@0.5')
+        theme(light, tbc=((Color(3, 2, 1), 0.5),))
+        self.ae(cp.get_transparent_background_color(0), (Color(255, 0, 0), 0.5))
+        theme({}, COLOR_LAYER_WINDOW, tbc=((Color(4, 4, 4), 1.0),))
+        parse_bytes(s, b'\x1b]21;transparent_background_color1\a')
+        self.ae(cp.get_transparent_background_color(0), (Color(4, 4, 4), 1.0))
+        theme(dark, tbc=((Color(1, 2, 3), 0.5),))
+        self.ae(cp.get_transparent_background_color(0), (Color(4, 4, 4), 1.0))
+        theme({}, tbc=((Color(1, 2, 3), 0.5),), clear=True)
+        self.ae(cp.get_transparent_background_color(0), (Color(1, 2, 3), 0.5))
+
+        # generated palette colors
+        opts = self.set_options({'palette_generate': 'semantic'})
+        cp.reload_from_opts(opts)
+        theme(dark)
+
+        def generated(spec, idx=213):
+            o = self.set_options({'palette_generate': 'semantic', **{k: Color(v >> 16, (v >> 8) & 0xFF, v & 0xFF) for k, v in spec.items()}})
+            return ColorProfile(o).as_color(idx << 8 | 1)
+
+        self.assertTrue(cp.palette_color_is_generated(213))
+        self.ae(pal(213), generated(dark))
+        osc21(**{'100': '#ff0000'})
+        theme(light)
+        self.ae(pal(213), generated(light))
+        self.ae(pal(100), red)
+        self.assertTrue(cp.palette_color_is_generated(213))
+        # generated from the window layer colors
+        theme({'background': int(blue)}, COLOR_LAYER_WINDOW)
+        self.ae(pal(213), generated({**light, 'background': int(blue)}))
+
+    def test_color_scheme_preference_notification(self):
+        from unittest.mock import patch
+
+        from kitty.fast_data_types import COLOR_LAYER_GLOBAL, COLOR_LAYER_OVERRIDE, COLOR_LAYER_SESSION, patch_color_profiles
+        from kitty.window import Window
+
+        s = self.create_screen()
+        cp = s.color_profile
+        black, white = Color(0, 0, 0), Color(255, 255, 255)
+        bg_changes = []
+
+        class Boss:
+            def default_bg_changed_for(self, window_id: int) -> None:
+                bg_changes.append(window_id)
+
+        class W:
+            id = 1
+            screen = s
+            background_state = Window.background_state
+            on_background_maybe_changed = Window.on_background_maybe_changed
+            report_color_scheme_preference_if_wanted = Window.report_color_scheme_preference_if_wanted
+            report_color_scheme_preference = Window.report_color_scheme_preference
+
+        w = W()
+
+        def theme(bg, layer=COLOR_LAYER_GLOBAL, bg_changed=False):
+            before = w.background_state()
+            patch_color_profiles({'background': int(bg)}, None, (cp,), layer)
+            s.callbacks.clear()
+            del bg_changes[:]
+            with patch('kitty.window.get_boss', Boss):
+                w.on_background_maybe_changed(before)
+            self.ae(bg_changes, [1] if bg_changed else [])
+            return s.callbacks.wtcbuf
+
+        patch_color_profiles({'background': int(black)}, None, (cp,), COLOR_LAYER_GLOBAL)
+        s.callbacks.report_color_scheme_preference = w.report_color_scheme_preference
+        parse_bytes(s, b'\x1b[?2031h')
+        self.ae(theme(white, bg_changed=True), b'\x1b[?997;2n')
+        # no notification when the preference does not change
+        self.ae(theme(Color(250, 250, 250), bg_changed=True), b'')
+        # colors set as if by the program, such as by set-colors without
+        # --configured, do not change the preference
+        self.ae(theme(black, COLOR_LAYER_OVERRIDE, bg_changed=True), b'')
+        # the program set the background, so it does not change, but it is
+        # still notified of the changed preference
+        theme(white)
+        self.ae(theme(black), b'\x1b[?997;1n')
+        theme(white)
+        self.ae(cp.default_bg, black)
+        # querying the preference gives the same answer as the notification
+        s.callbacks.clear()
+        parse_bytes(s, b'\x1b[?996n')
+        self.ae(s.callbacks.wtcbuf, b'\x1b[?997;2n')
+        # session color schemes are part of the configured background
+        self.ae(theme(black, COLOR_LAYER_SESSION), b'\x1b[?997;1n')
+        # no notification without mode 2031
+        parse_bytes(s, b'\x1b[?2031l')
+        self.ae(theme(white, COLOR_LAYER_SESSION), b'')
+
+    def test_system_color_scheme_preference_notification(self):
+        import json
+        from base64 import b64encode
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from kitty.boss import Boss
+        from kitty.colors import SessionColorSchemes, ThemeColors
+        from kitty.fast_data_types import set_boss
+        from kitty.window import Watchers, Window
+
+        # Minimal Window and Boss objects that do not run the real constructors,
+        # they have only the attributes used when applying color schemes and
+        # notifying about background changes. os_window_map is empty, so
+        # Boss.default_bg_changed_for() does not touch tabs or OS windows.
+        class TestWindow(Window):
+            def __init__(self, window_id, screen):
+                self.id, self.os_window_id, self.screen = window_id, 0, screen
+                self.session_color_schemes = SessionColorSchemes()
+                self.watchers = Watchers()
+                screen.callbacks.report_color_scheme_preference = self.report_color_scheme_preference
+
+            def refresh(self, reload_all_gpu_data=False):
+                self.screen.mark_as_dirty()
+
+        plain, ssh = (TestWindow(i, self.create_screen()) for i in (1, 2))
+        ssh.screen.callbacks.handle_remote_color_scheme = ssh.handle_remote_color_scheme
+
+        class TestBoss(Boss):
+            @property
+            def all_windows(self):
+                return iter((plain, ssh))
+
+        boss = TestBoss.__new__(TestBoss)
+        boss.args = SimpleNamespace(debug_rendering=False)
+        boss.os_window_map = {}
+        boss.window_id_map = {w.id: w for w in boss.all_windows}
+        boss.stored_background_image = ''
+        boss.stored_background_image_registered = False
+        set_boss(boss)
+        self.addCleanup(set_boss, None)
+
+        with (
+            tempfile.TemporaryDirectory() as config_dir,
+            patch('kitty.colors.config_dir', config_dir),
+            patch('kitty.boss.theme_colors', ThemeColors()),
+            patch('kitty.window.glfw_get_system_color_theme', return_value='light'),
+        ):
+            (Path(config_dir) / 'light-theme.auto.conf').write_text('background #ffffff\n')
+            (Path(config_dir) / 'dark-theme.auto.conf').write_text('background #000000\n')
+            boss.on_system_color_scheme_change('light', False)
+            variants = b64encode(json.dumps({'dark': {'background': 0xFFFFFF}}).encode())
+            parse_bytes(ssh.screen, b'\x1b[#P\x1bP@kitty-color-scheme|' + variants + b'\x1b\\')
+            for w in boss.all_windows:
+                parse_bytes(w.screen, b'\x1b[?2031h\x1b[?996n')
+                self.ae(w.screen.callbacks.wtcbuf, b'\x1b[?997;2n')
+                w.screen.callbacks.clear()
+            boss.on_system_color_scheme_change('dark', False)
+            self.ae(plain.screen.callbacks.wtcbuf, b'\x1b[?997;1n')
+            self.ae(ssh.screen.callbacks.wtcbuf, b'')
+            parse_bytes(ssh.screen, b'\x1b[?996n')
+            self.ae(ssh.screen.callbacks.wtcbuf, b'\x1b[?997;2n')
+
+    def test_session_color_schemes(self):
+        from kitty.colors import SessionColorSchemes, parse_color_scheme_variants
+        from kitty.fast_data_types import COLOR_LAYER_GLOBAL, COLOR_LAYER_SESSION, COLOR_LAYER_WINDOW, patch_color_profiles
+
+        opts = self.set_options({'palette_generate': 'fixed'})
+        s = self.create_screen()
+        cp = s.color_profile
+        cp.reload_from_opts(opts)
+        red, green, blue, white, black = Color(255, 0, 0), Color(0, 255, 0), Color(0, 0, 255), Color(255, 255, 255), Color(0, 0, 0)
+        patch_color_profiles({'background': int(black), 'foreground': int(white), 'color1': 1}, None, (cp,), COLOR_LAYER_GLOBAL)
+
+        # validation of untrusted data
+        for bad in (
+            [],
+            {'dusk': {}},
+            {'dark': []},
+            {'dark': {'background_image': 1}},
+            {'dark': {'url_color': 1}},
+            {'dark': {'background': None}},
+            {'dark': {'color1': None}},
+            {'dark': {'color1': -1}},
+            {'dark': {'color1': 0x1000000}},
+            {'dark': {'color1': True}},
+            {'dark': {'color1': '#ff0000'}},
+        ):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                parse_color_scheme_variants(bad)
+        variants = parse_color_scheme_variants(
+            {
+                'dark': {'background': int(blue), 'color1': int(red), 'color16': None, 'cursor': None},
+                'light': {'background': int(white), 'foreground': int(black), 'color1': int(green)},
+            }
+        )
+
+        def pal(i):
+            return cp.as_color(i << 8 | 1)
+
+        def check(bg, fg, c1):
+            self.ae((cp.default_bg, cp.default_fg, pal(1)), (bg, fg, c1))
+
+        scs = SessionColorSchemes()
+        self.assertFalse(scs)
+        parse_bytes(s, b'\x1b[#P')  # the ssh kitten pushes colors first
+        scs.add(cp.color_stack_depth(), variants)
+        scs.apply(cp, 'dark')
+        check(blue, white, red)
+        self.assertIsNone(cp.cursor_color)
+        self.assertTrue(cp.palette_color_is_generated(16))
+        self.ae(cp.as_dict()['background'], int(blue))
+        scs.apply(cp, 'light')
+        check(white, black, green)
+        # no variant for the system color scheme uses the configured colors
+        scs.apply(cp, 'no_preference')
+        check(black, white, Color(0, 0, 1))
+        self.assertNotIn('background', cp.as_dict())
+
+        # the session layer is above the window layer, below program colors and
+        # is not affected by changes to the global layer
+        scs.apply(cp, 'dark')
+        patch_color_profiles({'background': int(green), 'foreground': int(green)}, None, (cp,), COLOR_LAYER_WINDOW)
+        check(blue, green, red)
+        parse_bytes(s, b'\x1b]21;background=#ffffff\a')
+        self.ae(cp.default_bg, white)
+        parse_bytes(s, b'\x1b]21;background\a')  # resets to the session color
+        self.ae(cp.default_bg, blue)
+        patch_color_profiles({'background': int(white), 'color1': int(white)}, None, (cp,), COLOR_LAYER_GLOBAL)
+        check(blue, green, red)
+
+        # a nested session, such as ssh from the remote host, replaces the colors
+        # till it ends
+        parse_bytes(s, b'\x1b[#P')
+        scs.add(cp.color_stack_depth(), parse_color_scheme_variants({'dark': {'background': int(red)}}))
+        scs.apply(cp, 'dark')
+        check(red, green, Color(255, 255, 255))
+        # programs pushing and popping colors in the session do not end it
+        parse_bytes(s, b'\x1b[#P\x1b]21;background=#00ff00\a')
+        self.ae(cp.default_bg, green)
+        parse_bytes(s, b'\x1b[#Q')
+        self.assertFalse(scs.color_stack_popped(cp.color_stack_depth()))
+        self.ae(cp.default_bg, red)
+        parse_bytes(s, b'\x1b[#Q')
+        self.assertTrue(scs.color_stack_popped(cp.color_stack_depth()))
+        scs.apply(cp, 'dark')
+        check(blue, green, red)
+        parse_bytes(s, b'\x1b[#Q')
+        self.assertTrue(scs.color_stack_popped(cp.color_stack_depth()))
+        self.assertFalse(scs)
+        scs.apply(cp, 'dark')
+        check(green, green, white)
+
+        # copying colors, as for launch --copy-colors
+        parse_bytes(s, b'\x1b[#P')
+        scs.add(cp.color_stack_depth(), variants)
+        scs.apply(cp, 'light')
+        s2 = self.create_screen()
+        s2.copy_colors_from(s)
+        scs2 = SessionColorSchemes()
+        scs2.copy_from(scs)
+        self.ae(s2.color_profile.default_bg, white)
+        self.assertFalse(scs2.color_stack_popped(s2.color_profile.color_stack_depth()))
+        scs2.apply(s2.color_profile, 'dark')
+        self.ae(s2.color_profile.default_bg, blue)
+
+        # a full reset clears the color stack and the session
+        parse_bytes(s, b'\x1bc')
+        self.ae(cp.color_stack_depth(), 0)
+        self.assertTrue(scs.clear())
+        scs.apply(cp, 'light')
+        check(green, green, white)
+        cp.reset_layer(COLOR_LAYER_WINDOW)
+        check(white, white, white)
+        with self.assertRaises(ValueError):
+            cp.reset_layer(COLOR_LAYER_GLOBAL)
+        patch_color_profiles({'background': int(red)}, None, (cp,), COLOR_LAYER_SESSION)
+        self.ae(cp.default_bg, red)
+        cp.reset_layer(COLOR_LAYER_SESSION)
+        self.ae(cp.default_bg, white)
+
+    def test_activity_tracking(self):
+        s = self.create_screen()
+        calls = []
+        s.callbacks.on_activity_since_last_focus = lambda: calls.append(1) or False
+        s.focus_changed(False)
+        s.track_activity = False
+        parse_bytes(s, b'\x1b[31ma\x1b[mb')
+        self.ae(len(calls), 0)
+        s.track_activity = True
+        parse_bytes(s, b'\x1b[31ma\x1b[mb')
+        self.ae(len(calls), 2)
+
+    def test_ime_preedit_styling(self):
+        # Pre-edit text is marked with italics and a dashed underline in the
+        # highlight color, rather than reverse video.
+        s = self.create_screen(cols=10, lines=3)
+        s.draw('xy')
+        before = s.line(0).cursor_from(0)
+        s.test_draw_overlay_line('ab', 0, 0)
+        line = s.line(0)
+        for x in (0, 1):
+            c = line.cursor_from(x)
+            self.assertTrue(c.italic, f'pre-edit cell {x} is not italic')
+            self.assertFalse(c.reverse, f'pre-edit cell {x} is in reverse video')
+            self.ae(c.decoration, 5, f'pre-edit cell {x} is not dashed-underlined')
+            # decoration_fg is packed as (rgb << 8) | type, type 2 being RGB
+            self.ae(c.decoration_fg & 0xFF, 2)
+            self.ae(c.decoration_fg >> 8, 0xFFFACD)  # default selection_background
+
+        # the styling is applied to the overlay's own cursor and must be
+        # restored, not leaked into the screen's cursor
+        self.assertFalse(s.cursor.italic)
+        self.ae(s.cursor.decoration, before.decoration)
+        self.ae(s.cursor.decoration_fg, before.decoration_fg)
+
+    def test_ime_preedit_style_option(self):
+        from kitty.options.utils import ime_preedit_style
+
+        def draw(spec, prefix=b''):
+            s = self.create_screen(cols=10, lines=3, options={'ime_preedit_style': ime_preedit_style(spec)})
+            parse_bytes(s, prefix + b'xy')
+            s.test_draw_overlay_line('ab', 0, 0)
+            return [s.line(0).cursor_from(x) for x in (0, 1)]
+
+        for c in draw('underline=dashed'):
+            self.assertFalse(c.italic)
+            self.ae(c.decoration, 5)
+            self.ae(c.decoration_fg, (0xFFFACD << 8) | 2)
+        for c in draw('none'):
+            self.assertFalse(c.italic)
+            self.assertFalse(c.reverse)
+            self.ae(c.decoration, 0)
+        for c in draw('reverse'):
+            self.assertTrue(c.reverse)
+            self.ae(c.decoration, 0)
+        # reverse toggles the formatting of the text at the cursor
+        for c in draw('reverse', b'\x1b[7m'):
+            self.assertFalse(c.reverse)
+        # without an underline, the underline at the cursor is kept
+        for c in draw('bold', b'\x1b[4:3m'):
+            self.assertTrue(c.bold)
+            self.ae(c.decoration, 3)
+        # underline=none removes it
+        for c in draw('underline=none', b'\x1b[4:3;58:2::1:2:3m'):
+            self.ae(c.decoration, 0)
+            self.ae(c.decoration_fg, 0)
+        for c in draw('reverse underline'):
+            self.assertTrue(c.reverse)
+            self.ae(c.decoration, 1)
+            self.ae(c.decoration_fg, (0xFFFACD << 8) | 2)
+        # black is a color, not the absence of one
+        for c in draw('underline=curly underline_color=#000000'):
+            self.ae(c.decoration_fg, 2)
+        for c in draw('bold dim italic strikethrough underline=dotted underline_color=#ff8800'):
+            self.assertTrue(c.bold)
+            self.assertTrue(c.dim)
+            self.assertTrue(c.italic)
+            self.assertTrue(c.strikethrough)
+            self.ae(c.decoration, 4)
+            self.ae(c.decoration_fg, (0xFF8800 << 8) | 2)
+
+        # Invalid items are ignored
+        st = ime_preedit_style('Italic bogus underline=wavy underline_color=notacolor')
+        self.assertTrue(st.italic)
+        self.ae(st.underline, -1)
+        self.assertIsNone(st.underline_color)
+
+    def test_ime_preedit_stays_on_its_row(self):
+        # Only the pre-edit row is restored after the pre-edit text is drawn into it, so the draw must not change other rows
+        # A combining mark at column 0 does not join the wrapped last cell of the row above
+        s = self.create_screen(cols=2, lines=3)
+        s.draw('你b')
+        s.test_draw_overlay_line('\u064e1', 0, 1)
+        self.ae(str(s.line(0)), '你')
+        # nor one at the start of the text, the cell before it
+        s = self.create_screen(cols=5, lines=3)
+        s.draw('ab')
+        s.test_draw_overlay_line('\u0301x', 2, 0)
+        self.ae(str(s.line(0))[:2], 'ab')
+        # The text over the lower row of a scaled char is not moved to the next row, and the char keeps its other rows
+        s = self.create_screen(cols=4, lines=4)
+        parse_bytes(s, b'\x1b]66;s=2;ab\x07')
+        s.test_draw_overlay_line('xy', 0, 1)
+        self.ae(str(s.line(2)), '')
+        self.ae(str(s.line(0)), 'ab')
+        self.ae(str(s.line(1))[:2], 'xy')
+        # A control char does not act on the screen
+        s = self.create_screen(cols=5, lines=3)
+        s.draw('top')
+        s.test_draw_overlay_line('a\nb', 0, 2)
+        self.ae(str(s.line(0)), 'top')
+        self.ae(str(s.line(2)), 'ab')
+
+    def test_ime_preedit_cursor(self):
+        # The cursor is placed where the IME says it is inside the pre-edit
+        # text (in code points), so that one can see which character is being
+        # edited when moving inside the pre-edit text, as with Chewing. See :iss:`10807`
+        s = self.create_screen(cols=20, lines=3)
+        self.ae(s.test_draw_overlay_line('新酷音', 2, 0), 8)  # no cursor information: after the text
+        self.ae(s.test_draw_overlay_line('新酷音', 2, 0, 0), 2)
+        self.ae(s.test_draw_overlay_line('新酷音', 2, 0, 1), 4)
+        self.ae(s.test_draw_overlay_line('新酷音', 2, 0, 2), 6)
+        self.ae(s.test_draw_overlay_line('新酷音', 2, 0, 3), 8)
+        self.ae(s.test_draw_overlay_line('a新b', 0, 1, 2), 3)
+        self.ae(s.test_draw_overlay_line('ab', 0, 1, 99), 2)  # out of range: after the text
+
+        # The cursor position must be correct as soon as the pre-edit text is
+        # updated, as it is collected for rendering before the overlay is drawn
+        s = self.create_screen(cols=20, lines=3)
+        s.draw('ab')
+        self.ae(s.test_update_overlay_text('官大為'), 8)
+        for cursor, x in ((0, 2), (1, 4), (2, 6), (3, 8), (1, 4)):
+            self.ae(s.test_update_overlay_text('官大為', cursor), x)
+        self.ae(s.test_update_overlay_text('官大ㄨㄟ', 2), 6)
+        # pre-edit text that does not fit after the cursor is shifted left
+        s.cursor.x = 16
+        self.ae(s.test_update_overlay_text('官大為', 1), 16)
+        # pre-edit text wider than the screen is right aligned and clipped on the left
+        s = self.create_screen(cols=6, lines=3)
+        self.ae(s.test_update_overlay_text('官大為好和', 4), 4)
+        self.ae(s.test_update_overlay_text('官大為好和', 2), 0)
+        self.ae(s.test_update_overlay_text('官大為好和', 0), 0)
+        self.ae(s.test_update_overlay_text('官大為好和'), 6)
+
+    def test_ime_overlay_line_start(self):
+        # The IME is anchored at the start of the pre-edit text as drawn,
+        # which is shifted left when it would otherwise not fit on the line
+        s = self.create_screen(cols=10, lines=3)
+        s.test_draw_overlay_line('ab', 3, 0)
+        self.ae(s.overlay_line_start(), 3)
+        self.ae(str(s.line(0)), '   ab')
+        s.test_draw_overlay_line('abcd', 8, 1)
+        self.ae(s.overlay_line_start(), 6)
+        self.ae(str(s.line(1)), '      abcd')
+        s.test_draw_overlay_line('abcdefghijkl', 8, 2)
+        self.ae(s.overlay_line_start(), 0)
+        self.ae(str(s.line(2)), 'cdefghijkl')
+
+    def test_ime_text_around_cursor(self):
+        # The text macOS input methods read to decide things like whether a
+        # space is needed between Latin and CJK text. See :iss:`10492`.
+        s = self.create_screen(cols=8, lines=3)
+        self.ae(s.ime_text_around_cursor(), ('', ''))
+
+        s.draw('abcd')
+        self.ae(s.ime_text_around_cursor(), ('abcd', ''))
+        s.cursor.x = 2
+        self.ae(s.ime_text_around_cursor(), ('ab', 'cd'))
+        s.cursor.x = 0
+        self.ae(s.ime_text_around_cursor(), ('', 'abcd'))
+        # trailing unwritten cells are trimmed, but written blanks are not
+        s.cursor.x = 4
+        s.draw('  ')
+        s.cursor.x = 4
+        self.ae(s.ime_text_around_cursor(), ('abcd', '  '))
+
+        # a cursor sitting past the last cell, with the wrap still deferred
+        s = self.create_screen(cols=4, lines=3)
+        s.draw('abcd')
+        self.ae(s.cursor.x, 4)
+        self.ae(s.ime_text_around_cursor(), ('abcd', ''))
+
+        # wide characters occupy two cells but contribute one character
+        s = self.create_screen(cols=8, lines=3)
+        s.draw('你好ab')
+        self.ae(s.ime_text_around_cursor(), ('你好ab', ''))
+        s.cursor.x = 4
+        self.ae(s.ime_text_around_cursor(), ('你好', 'ab'))
+        s.cursor.x = 2
+        self.ae(s.ime_text_around_cursor(), ('你', '好ab'))
+
+        # the unit is the logical line, not the row: without this an input
+        # method sees nothing before a cursor at the start of a wrapped row
+        s = self.create_screen(cols=4, lines=3)
+        s.draw('abcdefg')
+        self.ae((s.cursor.x, s.cursor.y), (3, 1))
+        self.ae(s.ime_text_around_cursor(), ('abcdefg', ''))
+        s.cursor.x, s.cursor.y = 0, 1
+        self.ae(s.ime_text_around_cursor(), ('abcd', 'efg'))
+        s.cursor.x, s.cursor.y = 2, 0
+        self.ae(s.ime_text_around_cursor(), ('ab', 'cdefg'))
+
+        # a hard line break ends the logical line
+        s = self.create_screen(cols=4, lines=3)
+        s.draw('ab')
+        s.carriage_return(), s.linefeed()
+        s.draw('cd')
+        s.cursor.x = 1
+        self.ae(s.ime_text_around_cursor(), ('c', 'd'))
+
+    def test_osc_9_progress(self):
+        from functools import partial
+        from unittest.mock import Mock, patch
+
+        from kitty.progress import Progress, ProgressState
+        from kitty.window import Window
+
+        s = self.create_screen()
+        w = Mock(screen=s, progress=Progress())
+        s.callbacks.desktop_notify = partial(Window.desktop_notify, w)
+        with patch('kitty.window.log_error') as log_error:
+            parse_bytes(s, b'\x1b]9;4;1;50\x1b\\')
+            self.ae((w.progress.state, w.progress.percent), (ProgressState.set, 50))
+            parse_bytes(s, b'\x1b]9;4;4;\x1b\\')
+            self.ae((w.progress.state, w.progress.percent), (ProgressState.paused, 50))
+            parse_bytes(s, b'\x1b]9;4;0;\x1b\\')
+            self.ae((w.progress.state, w.progress.percent), (ProgressState.unset, 0))
+            log_error.assert_not_called()
+            parse_bytes(s, b'\x1b]9;4;\x1b\\')
+            log_error.assert_called_once()
+
+    def test_cwd_change_notification(self):
+        from kitty.window import Watchers, Window
+
+        s = self.create_screen()
+        c = s.callbacks
+        parse_bytes(s, b'\x1b]7;file://host/a/b\x1b\\')
+        self.ae(c.cwd_changes, [b'file://host/a/b'])
+        self.ae(s.last_reported_cwd, b'file://host/a/b')
+        # repeating the same directory does not report a change
+        parse_bytes(s, b'\x1b]7;file://host/a/b\x07')
+        self.ae(c.cwd_changes, [b'file://host/a/b'])
+        parse_bytes(s, b'\x1b]7;file://host/a/c\x07')
+        self.ae(c.cwd_changes, [b'file://host/a/b', b'file://host/a/c'])
+        # OSC 6 is ignored
+        parse_bytes(s, b'\x1b]6;file://host/x\x07')
+        self.ae(c.cwd_changes, [b'file://host/a/b', b'file://host/a/c'])
+        # after a reset the next report is a change
+        s.reset()
+        parse_bytes(s, b'\x1b]7;file://host/a/c\x07')
+        self.ae(c.cwd_changes, [b'file://host/a/b', b'file://host/a/c', b'file://host/a/c'])
+        # ConEmu OSC 9;9 cwd reporting
+        del c.cwd_changes[:]
+        c.notifications = []
+        parse_bytes(s, b'\x1b]9;9;/x/y z\x1b\\')
+        self.ae(s.last_reported_cwd, b'kitty-shell-cwd:///x/y z')
+        parse_bytes(s, b'\x1b]9;9;"/q/r"\x07')
+        self.ae(s.last_reported_cwd, b'kitty-shell-cwd:///q/r')
+        # relative and windows paths are ignored
+        parse_bytes(s, b'\x1b]9;9;C:\\x\x07')
+        parse_bytes(s, b'\x1b]9;9;\x07')
+        self.ae(c.cwd_changes, [b'kitty-shell-cwd:///x/y z', b'kitty-shell-cwd:///q/r'])
+        self.ae(c.notifications, [])
+        # other OSC 9 payloads still go to desktop_notify
+        parse_bytes(s, b'\x1b]9;hello\x07')
+        self.ae(c.notifications, [(9, 'hello')])
+        self.ae(path_from_osc7_url(s.last_reported_cwd), '/q/r')
+        for x in ('1;10', '2;msg', '5', '9;9;/a', '12', '10;1'):
+            self.assertTrue(is_conemu_osc9_command(x), x)
+        for x in ('hello', '13;x', '0;x', '1x', '', '42'):
+            self.assertFalse(is_conemu_osc9_command(x), x)
+
+        delivered = []
+
+        class FakeWindow:
+            _title_bar_screen = None
+
+            def __init__(self):
+                self.watchers = Watchers()
+                self.watchers.on_cwd_change.append(lambda boss, window, data: None)
+
+            def call_watchers(self, which, data):
+                delivered.append(data)
+
+        w = FakeWindow()
+        Window.on_cwd_change(w, b'file://myhost/some%20dir/x')
+        Window.on_cwd_change(w, b'kitty-shell-cwd://otherhost/a b')
+        Window.on_cwd_change(w, b'file:///no/host')
+        Window.on_cwd_change(w, b'file://h/bad\xff')
+        self.ae(
+            delivered,
+            [
+                {'cwd': '/some dir/x', 'host': 'myhost'},
+                {'cwd': '/a b', 'host': 'otherhost'},
+                {'cwd': '/no/host', 'host': ''},
+                {'cwd': '/bad�', 'host': 'h'},
+            ],
+        )
+        del delivered[:]
+        w.watchers.on_cwd_change.clear()
+        Window.on_cwd_change(w, b'file://myhost/y')
+        self.ae(delivered, [])
+
+
+def detect_url(self, scale=1):
+    s = self.create_screen(cols=30 * scale)
+
+    def ae(expected, x=3, y=0):
+        s.detect_url(x * scale, y * scale)
+        url = ''.join(s.text_for_marked_url())
+        self.assertEqual(expected, url)
+
+    def t(url, x=0, y=0, before='', after='', expected=''):
+        s.reset()
+        s.cursor.x = x
+        s.cursor.y = y
+        text = before + url + after
+        if scale == 1:
+            s.draw(text)
+        else:
+            draw_multicell(s, text, scale=scale)
+        ae(expected or url, x=x + 1 + len(before), y=y)
+
+    t('http://moo.com')
+    t('http://moo.com/something?else=+&what-')
+    t('http://moo.com#fragme')
+    for st, e in '() {} [] <>'.split():
+        t('http://moo.com', before=st, after=e)
+    for trailer in ')-=':
+        t('http://moo.com' + trailer)
+    for trailer in '{}([<>':  # )]>
+        t('http://moo.com', after=trailer)
+    if scale == 1:
+        t('http://moo.com', x=s.columns - 9)
+    t('https://wraps-by-one-char.com', before='[', after=']')
+    t('http://[::1]:8080')
+    t('https://wr[aps-by-one-ch]ar.com')
+    t('http://[::1]:8080/x', after='[')  # ]
+    t('http://[::1]:8080/x]y34', expected='http://[::1]:8080/x')
+    t('https://wraps-by-one-char.com[]/x', after='[')  # ]
+    t('https://t.me/#1_*_*_*_*')

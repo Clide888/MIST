@@ -1,0 +1,410 @@
+// License: GPLv3 Copyright: 2026, Kovid Goyal, <kovid at kovidgoyal.net>
+
+package pager
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+)
+
+var _ = fmt.Print
+
+// The matches of the query in the lines, which have no escape codes or control chars
+func expected_matches(lines []string, query string) (ans []Match) {
+	re := regexp.MustCompile("(?i)" + regexp.QuoteMeta(query))
+	for i, l := range lines {
+		ans = find_in_line(re, i, []byte(l), ans, -1)
+	}
+	return
+}
+
+// Run the search to its end, with all of the input there
+func run_search(t *testing.T, s *Search) {
+	t.Helper()
+	s.run(func() bool { return true }, func() {})
+	if !s.is_done() {
+		t.Fatal("the search is not done")
+	}
+}
+
+func TestSearchFindsAllMatches(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 4))
+	var lines []string
+	for i := range 3000 {
+		var b strings.Builder
+		n := r.IntN(300)
+		if i == 1500 {
+			// a line with far more rows than the history of the window the
+			// search lays out lines in
+			n = search_history * search_columns * 3 / 4
+		}
+		for range n {
+			if r.IntN(50) == 0 {
+				b.WriteString("xYz")
+			} else {
+				b.WriteByte("abcxyz "[r.IntN(7)])
+			}
+		}
+		lines = append(lines, b.String())
+	}
+	data := strings.Join(lines, "\n")
+	src := new_source(r, 4096, data)
+	s, err := NewSearch(src, "xyz", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run_search(t, s)
+	expected := expected_matches(lines, "xyz")
+	if diff := cmp.Diff(expected, s.matches); diff != "" {
+		t.Fatalf("matches:\n%s", diff)
+	}
+	if s.searched != len(lines) {
+		t.Fatalf("%d lines searched not %d", s.searched, len(lines))
+	}
+
+	// a query with an upper case letter is case sensitive, and the last
+	// line is searched once the input ends, with no newline after it
+	src = new_source(r, 4096, "Ab ab\nab AB\nAB")
+	if s, err = NewSearch(src, "AB", false); err != nil {
+		t.Fatal(err)
+	}
+	run_search(t, s)
+	if diff := cmp.Diff([]Match{{1, 3, 5}, {2, 0, 2}}, s.matches); diff != "" {
+		t.Fatalf("matches:\n%s", diff)
+	}
+	if s, err = NewSearch(src, "a.", true); err != nil {
+		t.Fatal(err)
+	}
+	run_search(t, s)
+	if len(s.matches) != 5 {
+		t.Fatalf("%d matches of a regex, not 5: %v", len(s.matches), s.matches)
+	}
+}
+
+func TestSearchForgetsLines(t *testing.T) {
+	// a search of many lines finds the matches in all of them, while the
+	// window it lays them out in keeps where only a few of them start
+	var lines []string
+	for i := range 3*forget_batch + 10 {
+		if i%1000 == 7 || i == forget_batch {
+			lines = append(lines, "a xyz b xyz")
+		} else {
+			lines = append(lines, "line")
+		}
+	}
+	src := new_source(rand.New(rand.NewPCG(5, 6)), 4096, strings.Join(lines, "\n"))
+	s, err := NewSearch(src, "xyz", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run_search(t, s)
+	if diff := cmp.Diff(expected_matches(lines, "xyz"), s.matches); diff != "" {
+		t.Fatalf("matches:\n%s", diff)
+	}
+	generation, _, _ := src.State()
+	sc, err := new_line_scanner(src, generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sc.w.parse_more() {
+		sc.collect(false, false, func(int, []byte) bool { return true })
+		if n := len(sc.w.h.line_starts); n > 2*forget_batch {
+			t.Fatalf("the window has where %d lines start", n)
+		}
+	}
+	if sc.w.h.dropped == 0 {
+		t.Fatal("no lines were forgotten")
+	}
+}
+
+func TestSearchPlainText(t *testing.T) {
+	// input that is only printable ASCII and newlines is searched without
+	// being laid out, with the same results
+	r := rand.New(rand.NewPCG(9, 10))
+	search := func(src *Source, query string, regex bool, limit int, plain bool) *Search {
+		t.Helper()
+		s, err := NewSearch(src, query, regex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.limit, s.plain = limit, plain
+		run_search(t, s)
+		return s
+	}
+	for i := range 60 {
+		var b strings.Builder
+		for range r.IntN(40) {
+			// empty lines, trailing spaces and lines longer than the
+			// columns lines are laid out at for searching
+			n := []int{0, 3, 30, 300, 3000}[r.IntN(5)]
+			for range r.IntN(n + 1) {
+				b.WriteByte("ab xyAB  "[r.IntN(9)])
+			}
+			if r.IntN(5) == 0 {
+				b.WriteString("x  ")
+			}
+			b.WriteByte('\n')
+		}
+		if i%2 == 0 {
+			b.WriteString("the last line xy ")
+		}
+		data := b.String()
+		src := new_source(r, 4096, data)
+		if !src.IsPlain(src.generation) {
+			t.Fatalf("%q is not plain", data)
+		}
+		for _, q := range []struct {
+			query string
+			regex bool
+		}{{"xy", false}, {"XY", false}, {"a b", false}, {"x  $", true}, {"^", true}, {"b*", true}} {
+			for _, limit := range []int{max_matches, 1 + r.IntN(20)} {
+				a, b := search(src, q.query, q.regex, limit, true), search(src, q.query, q.regex, limit, false)
+				if diff := cmp.Diff(b.matches, a.matches); diff != "" {
+					t.Fatalf("%q in %q with a limit of %d:\n%s", q.query, data, limit, diff)
+				}
+				if a.truncated != b.truncated || !a.truncated && a.searched != b.searched {
+					t.Fatalf("%q in %q with a limit of %d: truncated %v, %v, searched %d, %d", q.query, data, limit, a.truncated, b.truncated, a.searched, b.searched)
+				}
+			}
+		}
+	}
+	// other input is not plain
+	for _, data := range []string{"a\tb", "a\rb", "\x1b[m", "é", "a\x7f"} {
+		if src := new_source(r, 4096, data); src.IsPlain(src.generation) {
+			t.Fatalf("%q is plain", data)
+		}
+	}
+}
+
+func TestSearchLimit(t *testing.T) {
+	// a search stops at the most matches that are kept, and tells there are
+	// more only if there are
+	for _, tc := range []struct {
+		data      string
+		limit     int
+		matches   int
+		truncated bool
+	}{
+		{"x\nx\nx\n", 3, 3, false},
+		{"x\nx\nx\nx\n", 3, 3, true},
+		{"xx\nxx\n", 3, 3, true},
+		{"x\nx\n", 3, 2, false},
+		// in one line, in which only the matches needed are looked for
+		{"xxxx\n", 3, 3, true},
+		{"xxx\n", 3, 3, false},
+		{"x\nxxx\n", 3, 3, true},
+	} {
+		src := new_source(rand.New(rand.NewPCG(1, 2)), 4096, tc.data)
+		s, err := NewSearch(src, "x", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.limit = tc.limit
+		run_search(t, s)
+		if len(s.matches) != tc.matches || s.truncated != tc.truncated {
+			t.Fatalf("%#v with a limit of %d: %d matches, truncated: %v", tc.data, tc.limit, len(s.matches), s.truncated)
+		}
+		if st := s.status(nil); strings.Contains(st, "+") != tc.truncated {
+			t.Fatalf("%#v with a limit of %d: the status is %#v", tc.data, tc.limit, st)
+		}
+	}
+}
+
+func TestSearchFailure(t *testing.T) {
+	// a search that failed tells why, rather than that nothing was found
+	s, err := NewSearch(NewSource(), "x", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.err, s.done = fmt.Errorf("Searching failed: oops"), true
+	if st := s.status(nil); st != "Searching failed: oops" {
+		t.Fatalf("the status of a failed search is %#v", st)
+	}
+	a := new_test_app(t, NewSource(), false)
+	a.search.Store(s)
+	a.jump = &pending_jump{forward: true}
+	if err := a.do_jump(); err != nil {
+		t.Fatal(err)
+	}
+	if a.jump != nil || a.message != "Searching failed: oops" {
+		t.Fatalf("the message of a failed search is %#v", a.message)
+	}
+}
+
+func TestSmartCase(t *testing.T) {
+	// only the upper case letters of the text found make a search case
+	// sensitive, not those of the escapes of a regular expression
+	for _, tc := range []struct {
+		query string
+		regex bool
+		upper bool
+	}{
+		{"abc", false, false},
+		{"aBc", false, true},
+		{`a\S`, false, true},
+		{`a\S+\W\D\B`, true, false},
+		{`a\pL\p{Lu}\P{Greek}\x4A\x{4A}`, true, false},
+		{`(?P<Name>x)(?i)y`, true, false},
+		{`(?i:Foo)`, true, true},
+		{`\Qa.B\E`, true, true},
+		{`\Qa.b\EC`, true, true},
+		{`\Qa.b\E\S`, true, false},
+		{`[A-Z]`, true, true},
+		{`x\`, true, false},
+	} {
+		if got := has_upper_case_text(tc.query, tc.regex); got != tc.upper {
+			t.Fatalf("%#v (regex: %v) has upper case text: %v", tc.query, tc.regex, got)
+		}
+	}
+	re, err := compile_query(`\S+x`, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !re.MatchString("aaX") {
+		t.Fatalf("%s is not case insensitive", re)
+	}
+}
+
+func TestSearchText(t *testing.T) {
+	// the text of a line is the text drawn in its cells: formatting is
+	// ignored, text drawn over after a carriage return or backspace is
+	// replaced, as in the output of man, wide chars and scaled text are a
+	// single char, and blank cells in the line are spaces
+	for _, tc := range []struct {
+		data, query string
+		expected    []Match
+	}{
+		{"\x1b[1mab\x1b[mcd", "bc", []Match{{0, 1, 3}}},
+		{"xbc\rab", "abc", []Match{{0, 0, 3}}},
+		{"N\bNA\bAM\bME\bE", "name", []Match{{0, 0, 4}}},
+		{"a世界b", "界b", []Match{{0, 4, 8}}},
+		{"x\x1b]66;s=2;ab\x07y\n\nz", "aby", []Match{{0, 1, 4}}},
+		{"a\x1b[5Cb", "a b", nil},
+	} {
+		src := new_source(rand.New(rand.NewPCG(1, 2)), 4096, tc.data)
+		s, err := NewSearch(src, tc.query, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run_search(t, s)
+		if diff := cmp.Diff(tc.expected, s.matches); diff != "" {
+			t.Fatalf("matches of %#v in %#v:\n%s", tc.query, tc.data, diff)
+		}
+	}
+}
+
+//kitty:race
+func TestSearchGrowingInput(t *testing.T) {
+	src := NewSource()
+	s, err := NewSearch(src, "x", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ended atomic.Bool
+	changed := make(chan struct{}, 100)
+	finished := make(chan struct{})
+	go func() {
+		s.run(ended.Load, func() { changed <- struct{}{} })
+		close(finished)
+	}()
+	wait_for := func(cond func() bool, msg string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for !cond() {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", msg)
+			}
+			select {
+			case <-changed:
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+	src.Feed([]byte("ax\nbx"))
+	s.InputChanged()
+	// the last line can still grow, so it is not searched until it ends
+	wait_for(func() bool { m, ok := s.in_line(0); return ok && len(m) == 1 }, "the first line")
+	if _, ok := s.in_line(1); ok {
+		t.Fatal("the last line was searched before it ended")
+	}
+	if _, ok := s.next(Match{Line: 0, Start: 1}, true); ok {
+		t.Fatal("a next match was found before the input ended")
+	}
+	src.Feed([]byte("y\n"))
+	s.InputChanged()
+	wait_for(func() bool { m, _ := s.in_line(1); return len(m) == 1 }, "the second line")
+	if m, _ := s.in_line(1); m[0] != (Match{1, 1, 2}) {
+		t.Fatalf("the match in the second line is %v", m[0])
+	}
+	// the input starting again, as a followed file that was truncated does, starts the search again
+	src.Clear()
+	src.Feed([]byte("yyx\n"))
+	s.InputChanged()
+	wait_for(func() bool { m, ok := s.in_line(0); return ok && len(m) == 1 && m[0].Start == 2 }, "the input started again")
+	ended.Store(true)
+	s.InputChanged()
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the search did not finish when the input ended")
+	}
+	if diff := cmp.Diff([]Match{{0, 2, 3}}, s.matches); diff != "" {
+		t.Fatalf("matches:\n%s", diff)
+	}
+
+	// a search is stopped by cancelling it
+	src = NewSource()
+	if s, err = NewSearch(src, "x", false); err != nil {
+		t.Fatal(err)
+	}
+	finished = make(chan struct{})
+	go func() {
+		s.run(func() bool { return false }, func() {})
+		close(finished)
+	}()
+	s.Cancel()
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the search did not stop when cancelled")
+	}
+}
+
+func TestSearchNext(t *testing.T) {
+	src := new_source(rand.New(rand.NewPCG(1, 2)), 4096, "x\nyy\nxax\ny\nx")
+	s, err := NewSearch(src, "x", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run_search(t, s)
+	for _, tc := range []struct {
+		after    Match
+		forward  bool
+		expected Match
+	}{
+		{Match{Line: 0, Start: -1}, true, Match{0, 0, 1}},
+		{Match{0, 0, 1}, true, Match{2, 0, 1}},
+		{Match{2, 0, 1}, true, Match{2, 2, 3}},
+		{Match{Line: 3, Start: -1}, true, Match{4, 0, 1}},
+		// wrapping around at the ends
+		{Match{4, 0, 1}, true, Match{0, 0, 1}},
+		{Match{0, 0, 1}, false, Match{4, 0, 1}},
+		{Match{2, 2, 3}, false, Match{2, 0, 1}},
+		{Match{Line: 2, Start: -1}, false, Match{0, 0, 1}},
+	} {
+		m, ok := s.next(tc.after, tc.forward)
+		if !ok || m != tc.expected {
+			t.Fatalf("next(%v, %v) = %v, %v not %v", tc.after, tc.forward, m, ok, tc.expected)
+		}
+	}
+	if st := s.status(&Match{2, 2, 3}); st != "match 3 of 4" {
+		t.Fatalf("status: %#v", st)
+	}
+}
