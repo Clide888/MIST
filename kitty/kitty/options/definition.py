@@ -542,6 +542,76 @@ of the cursor trail independently of the cursor color.
 """,
 )
 
+# aera animations {{{
+agr('aera_animations', 'Aera Animations')
+
+opt(
+    'typing_animation',
+    'yes',
+    option_type='to_bool',
+    ctype='bool',
+    long_text="""
+Aera typing animation: freshly changed cells fade in (with a subtle rise) when
+new output arrives, so typing feels smooth. The animation is purely a
+rendering effect: terminal output and program state are never delayed, and
+cell geometry, selection and cursor rendering are unaffected. The cell under
+the cursor is always drawn at full strength so the input position stays crisp.
+Set to :code:`no` to disable it completely (zero cost).
+""",
+)
+
+opt(
+    'typing_animation_duration',
+    '120',
+    option_type='positive_float',
+    ctype='float',
+    long_text="""
+Duration in milliseconds of the per-cell fade-in animation used by
+:opt:`typing_animation`. Cells that changed less than this long ago are drawn
+partially transparent (and, with :opt:`typing_animation_intensity` above zero,
+slightly offset) and settle to their final appearance over this period.
+""",
+)
+
+opt(
+    'typing_animation_intensity',
+    '1',
+    option_type='positive_float',
+    ctype='float',
+    long_text="""
+How much motion the typing animation uses, from :code:`0` (pure fade, no
+movement) to :code:`1` (a freshly changed cell starts one line below its final
+position and rises into place). Values above 1 are clamped to 1. The
+background stays solid during the animation; only text and decorations move.
+""",
+)
+
+opt(
+    'cursor_motion_fade',
+    'yes',
+    option_type='to_bool',
+    ctype='bool',
+    long_text="""
+Show a short fading ghost of the previous cursor position when the cursor
+moves (implemented with the cursor trail machinery). This makes cursor jumps
+easy to follow without the full :opt:`cursor_trail` effect. When
+:opt:`cursor_trail` is enabled its options take precedence. Set to
+:code:`no` to disable.
+""",
+)
+
+opt(
+    'cursor_motion_fade_duration',
+    '150',
+    option_type='positive_float',
+    ctype='float',
+    long_text="""
+Decay time in milliseconds for the ghost drawn by :opt:`cursor_motion_fade`
+when :opt:`cursor_trail` is not enabled. Smaller values make the ghost
+vanish faster.
+""",
+)
+
 egr()  # }}}
 
 # scrollback {{{

@@ -382,3 +382,89 @@ keeps old-viewport sizing.
 **Build note**: `options/to-c-generated.h` regenerated with the two
 `convert_from_*` pairs — if the user runs upstream's gen-config after further
 definition.py edits, re-run the offline harness (see §6) the same way.
+
+## 8. Phase 3 status (typing/cursor animations) — 2026-12-19
+
+Implementation written and statically verified; awaits user build + smoke.
+
+### What shipped
+- Five options in `definition.py` group `aera_animations`: `typing_animation`
+  (yes), `typing_animation_duration` (120 ms, `positive_float`, C clamps ≥1ms),
+  `typing_animation_intensity` (1.0, C clamps 0–1), `cursor_motion_fade` (yes),
+  `cursor_motion_fade_duration` (150 ms). Regenerated `types.py`/`parse.py`/
+  `to-c-generated.h` offline (same recipe as §6: direct `write_output('kitty',
+  definition, extra)` in the genwork harness; diff vs previous output = only
+  the 5 new options).
+- **Cell typing animation** (rendering layer only; output/state never delayed):
+  per-cell birth timestamp stamped by `update_cell_data` when cell content
+  changes; the cell shader fades alpha (ease-out) and rises the glyph for
+  `duration` after the stamp. Cursor cell excluded (`has_cursor`) so the input
+  position stays crisp; background stays solid (alpha-only in the
+  background pass).
+- **Cursor motion fade v1** = previous-position ghost through the existing
+  cursor-trail machinery: with `cursor_trail = 0`, `update_cursor_trail` still
+  runs (gated `cursor_trail || cursor_motion_fade`), keeps a single previous
+  cell, and the trail line's decay comes from `cursor_motion_fade_duration`
+  instead of `cursor_trail_decay_slow` (`cursor_trail_slow_decay()` in
+  cursor_trail.c). Trail start threshold (2 cells) still applies, so typing
+  does not spam ghosts. Continuous lerp (plan §3 v2) deferred.
+
+### Implementation map
+- `state.h`: Options fields; `send_cell_data_to_gpu(..., monotonic_t now)`.
+- `screen.h/.c`: `Screen.ta {shadow, staging, births, bytes, anim_until}`;
+  freed in screen dealloc. Births array covers FULL VAO slots (strips
+  inclusive); diff/stamps only over `screen_slots` (strip cells stay birth 0).
+- `shaders.c`: VAO slot `cell_birth_buffer = REGION_UNIFORM_BUFFER_BASE +
+  MAX_SMOOTH_SCROLL_REGIONS` (+static_assert; `gpu.c` VAO capacity 10→12);
+  `update_cell_data` macro rewritten (CPU shadow copy, scroll `k`-search,
+  stamps, `anim_until`, full GPU memcpys — WRITE_DISCARD safe); `+now` through
+  `cell_prepare_to_render`/`send_cell_data_to_gpu`/`cell_update_uniform_block`
+  (uniform tail `anim_now, anim_duration, anim_intensity, anim_pad`); birth
+  attribute in both cell and padding configure paths; two draw gates extended
+  to `(cursor_trail || cursor_motion_fade)` (custom end-shader uniforms and
+  `draw_cursor_trail_if_needed`).
+- `child-monitor.c`: three `send_cell_data_to_gpu` call sites pass `now` and
+  run an anim-tick block (`needs_render` + `ANIMATION_SAMPLE_WAIT` +
+  `request_animation_frame`) only while `anim_until > now` → idle = zero
+  redraws; needs_layers/trail gates extended.
+- `shaders/cell.slang`: `[[vk::location(1)]] uint cell_birth` + fade/rise
+  block guarded `anim_duration > 0 && has_cursor < 0.5`.
+  `shaders/background.slang`: 4 matching `CellRenderData` tail fields —
+  must stay byte-identical to the C struct (runtime `fatal` if C > block).
+
+### Design decisions worth knowing
+- Scroll continuity: `k`-search over `screen_slots` (first `k` with ≥80%
+  row match `staging[r]` vs `shadow[r+k]`, else 0); shifts shadow+births so
+  scrolled-in lines do not re-animate; tail shadow = unstamped staging.
+- Stamps only on real `memcmp` changes; never on size change / paused /
+  reload_all_gpu_data / styles remapped (content consistent, no fade storm
+  after resize; first frame after resize is unstamped).
+- Accepted artifact: combined `CELL_PROGRAM` pass momentarily shifts the whole
+  cell quad (glyph + its background) during a fade — invisible on blank→text,
+  a transient ghost on overwrite (background-only pass stays put because the
+  fade block runs only for non-only-background modes).
+
+### Verification done (no compiler needed)
+- Options regen diff = only the 5 new options; parse smoke OK
+  (defaults: True / 120.0 / 1.0 / True / 150.0); Python AST OK ×3.
+- tree-sitter vs pristine: all edited C files 0 new errors except
+  `shaders.c` +2, both at the `update_cell_data` macro boundary — confirmed
+  tree-sitter preprocessor artifacts (same class as the `UNUSED` false
+  positives): `gcc -Wall -fsyntax-only` on (a) the extracted macro and
+  (b) the full extracted `cell_prepare_to_render` function → both PASS.
+
+### Known limitations / deferred
+- Cursor continuous lerp (§3 v2) deferred to a later phase.
+- Slang compilation not verifiable locally (no slangc); uniform layout guarded
+  by the runtime assert in `cell_update_uniform_block`.
+- Combined-pass quad-shift artifact (above).
+
+### Phase 3 smoke additions (on top of §5 protocol)
+- Output latency unchanged (echo/htop/vim); typing animation off via config
+  (+ reload) disables everything; cursor cell always crisp.
+- Scrollback: scrolled-in lines must not re-animate (key regression watch);
+  resize/fullscreen: no fade storm after the size change.
+- `cursor_motion_fade` ghost follows the cursor while typing; `cursor_trail`
+  unchanged when enabled; both off → zero trail work.
+- Idle with animations on ≈ 0 CPU; `kitty --debug-rendering` steady fps with
+  fades active.

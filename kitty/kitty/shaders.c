@@ -944,13 +944,15 @@ bind_shader_globals_to_current_context(void) {
         color_table_buffer,                                \
         padding_cell_data_buffer,                          \
         padding_selection_buffer,                          \
-        region_uniform_buffer = REGION_UNIFORM_BUFFER_BASE \
-    }; /* followed by MAX_SMOOTH_SCROLL_REGIONS uniform buffers for the passes drawing the shifted smooth scroll regions */
+        region_uniform_buffer = REGION_UNIFORM_BUFFER_BASE, \
+        cell_birth_buffer = REGION_UNIFORM_BUFFER_BASE + MAX_SMOOTH_SCROLL_REGIONS \
+    }; /* region uniform buffers follow region_uniform_buffer, then cell_birth_buffer */
 
 ssize_t
 create_cell_vao(void) {
     CELL_BUFFERS;
     static_assert(padding_selection_buffer + 1 == region_uniform_buffer, "Fix REGION_UNIFORM_BUFFER_BASE");
+    static_assert(cell_birth_buffer == padding_selection_buffer + 1 + MAX_SMOOTH_SCROLL_REGIONS, "Fix cell_birth_buffer slot");
     ssize_t vao_idx = create_vao();
 #define A(name, size, dtype, offset, stride) \
     add_attribute_to_vao(                    \
@@ -975,6 +977,11 @@ create_cell_vao(void) {
         size_t rb = add_buffer_to_vao(vao_idx, GPU_BUFFER_UNIFORM);
         alloc_vao_buffer(vao_idx, program_uniform_block(CELL_PROGRAM, "CellRenderData").size, rb, GPU_UPDATE_EVERY_USE);
     }
+
+    // Aera typing animation: one birth timestamp per cell, uploaded together
+    // with the cell data, see cell_prepare_to_render()
+    add_buffer_to_vao(vao_idx, GPU_BUFFER_VERTEX); // cell_birth_buffer
+    A("cell_birth", 1, GPU_ATTRIB_U32, 0, sizeof(uint32_t));
 
     return vao_idx;
 #undef A
@@ -1050,7 +1057,8 @@ cell_update_uniform_block(
     const CursorRenderInfo *cursor,
     OSWindow *os_window,
     float inactive_text_alpha,
-    float bg_alpha) {
+    float bg_alpha,
+    monotonic_t now) {
     struct GPUCellRenderData {
         // Colors that are constant for the whole draw, pre-converted to linear
         // space so the vertex shader does not do a gamma LUT lookup for them
@@ -1074,6 +1082,10 @@ cell_update_uniform_block(
         uint32_t bg_colors0, bg_colors1, bg_colors2, bg_colors3, bg_colors4, bg_colors5, bg_colors6, bg_colors7;
         float bg_opacities0, bg_opacities1, bg_opacities2, bg_opacities3, bg_opacities4, bg_opacities5, bg_opacities6, bg_opacities7;
         uint32_t num_skip_rects;
+
+        // Aera typing animation, see CellRenderData in background.slang
+        uint32_t anim_now, anim_duration;
+        float anim_intensity, anim_pad;
     };
     // Send the uniform data
     ColorProfile *cp = screen->paused_rendering.expires_at ? &screen->paused_rendering.color_profile : screen->color_profile;
@@ -1097,6 +1109,11 @@ cell_update_uniform_block(
     // Built in local memory as it is copied into the buffers for the smooth
     // scroll region passes as well, and the mapped buffers are write only
     struct GPUCellRenderData crd_data = {0}, *rd = &crd_data;
+    // Aera typing animation parameters; anim_duration 0 disables the fade in the shader
+    rd->anim_now = (uint32_t)(now / 1000000);
+    rd->anim_duration = OPT(typing_animation) ? (uint32_t)MAX(0.0, OPT(typing_animation_duration)) : 0;
+    rd->anim_intensity = OPT(typing_animation) ? MIN(1.0f, MAX(0.0f, OPT(typing_animation_intensity))) : 0.0f;
+    rd->anim_pad = 0.0f;
 #define COLOR(name) colorprofile_to_color(cp, cp->overridden.name, cp->configured.name).rgb
     // The shaders need these only in linear space, they are converted and
     // written into rd just before the buffer is unmapped. The cursor colors
@@ -1353,7 +1370,7 @@ bind_style_texture(int program, const Screen *screen) {
 // }}}
 
 static bool
-cell_prepare_to_render(ssize_t vao_idx, Screen *screen, FONTS_DATA_HANDLE fonts_data) {
+cell_prepare_to_render(ssize_t vao_idx, Screen *screen, FONTS_DATA_HANDLE fonts_data, monotonic_t now) {
     size_t sz;
     CELL_BUFFERS;
     void *address;
@@ -1372,15 +1389,74 @@ cell_prepare_to_render(ssize_t vao_idx, Screen *screen, FONTS_DATA_HANDLE fonts_
     const bool smooth_scroll_changed = screen_prepare_smooth_scroll_render(screen);
     const size_t num_strip_cells = screen->smooth_scroll_render.num_strip_cells;
 
-#define update_cell_data                                                                                       \
-    {                                                                                                          \
-        const unsigned int render_lines = render_lines_for_screen(screen);                                     \
-        sz = sizeof(CellGPUData) * ((size_t)render_lines * (size_t)screen->columns + (size_t)num_strip_cells); \
-        address = alloc_and_map_vao_buffer_for_full_rewrite(vao_idx, sz, cell_data_buffer);                    \
-        screen_update_cell_data(screen, address, fonts_data, disable_ligatures && cursor_pos_changed);         \
-        unmap_vao_buffer(vao_idx, cell_data_buffer);                                                           \
-        address = NULL;                                                                                        \
-        changed = true;                                                                                        \
+    // Aera typing animation: cell data is written to a CPU staging buffer first
+    // so changed cells can be detected against a shadow copy (the GPU mapping is
+    // write-only). Changed cells get a birth timestamp; on scroll the shadow and
+    // timestamps shift in lockstep with the line buffer so only genuine edits
+    // re-animate. All buffers are allocated once per size change.
+#define update_cell_data                                                                                                               \
+    {                                                                                                                                  \
+        const unsigned int render_lines = render_lines_for_screen(screen);                                                             \
+        const size_t screen_slots = (size_t)render_lines * (size_t)screen->columns;                                                     \
+        const size_t slots = screen_slots + (size_t)num_strip_cells;                                                                    \
+        sz = sizeof(CellGPUData) * slots;                                                                                               \
+        const bool size_changed = screen->ta.bytes != sz;                                                                               \
+        if (size_changed) {                                                                                                             \
+            free(screen->ta.shadow);                                                                                                    \
+            free(screen->ta.staging);                                                                                                   \
+            free(screen->ta.births);                                                                                                    \
+            screen->ta.shadow = malloc(sz);                                                                                             \
+            screen->ta.staging = malloc(sz);                                                                                            \
+            screen->ta.births = calloc(slots, sizeof(uint32_t));                                                                        \
+            if (!screen->ta.shadow || !screen->ta.staging || !screen->ta.births) fatal("Out of memory allocating typing animation state"); \
+            screen->ta.bytes = sz;                                                                                                      \
+        }                                                                                                                               \
+        const bool did_scroll = screen->scroll_changed;                                                                                 \
+        address = screen->ta.staging;                                                                                                   \
+        screen_update_cell_data(screen, address, fonts_data, disable_ligatures && cursor_pos_changed);                                 \
+        const bool stamp = OPT(typing_animation) && !size_changed && !screen->reload_all_gpu_data && !styles_remapped &&               \
+                           !screen->paused_rendering.expires_at;                                                                        \
+        if (stamp && did_scroll) {                                                                                                      \
+            /* The line buffer scrolled: shift shadow and births in lockstep so scrolled-in content does not re-animate. */              \
+            unsigned best_k = 0;                                                                                                        \
+            const size_t row_bytes = (size_t)screen->columns * sizeof(CellGPUData);                                                     \
+            for (unsigned k = 1; k < render_lines; k++) {                                                                               \
+                size_t matches = 0;                                                                                                     \
+                const size_t total = (size_t)render_lines - k;                                                                          \
+                for (size_t r = 0; r < total; r++)                                                                                      \
+                    if (memcmp(screen->ta.staging + r * screen->columns, screen->ta.shadow + (r + k) * screen->columns, row_bytes) == 0) \
+                        matches++;                                                                                                      \
+                if (matches * 5 >= total * 4) { best_k = k; break; } /* at least 80% of rows match */                                   \
+            }                                                                                                                           \
+            if (best_k) {                                                                                                               \
+                const size_t tail = (size_t)(render_lines - best_k) * screen->columns;                                                  \
+                memmove(screen->ta.shadow, screen->ta.shadow + (size_t)best_k * screen->columns, tail * sizeof(CellGPUData));            \
+                memmove(screen->ta.births, screen->ta.births + (size_t)best_k * screen->columns, tail * sizeof(uint32_t));               \
+                memcpy(screen->ta.shadow + tail, screen->ta.staging + tail, (size_t)best_k * row_bytes);                                 \
+            }                                                                                                                           \
+        }                                                                                                                               \
+        bool stamped = false;                                                                                                           \
+        if (stamp) {                                                                                                                    \
+            for (size_t i = 0; i < screen_slots; i++)                                                                                   \
+                if (memcmp(screen->ta.staging + i, screen->ta.shadow + i, sizeof(CellGPUData)) != 0) {                                   \
+                    screen->ta.births[i] = (uint32_t)(now / 1000000);                                                                   \
+                    stamped = true;                                                                                                     \
+                }                                                                                                                       \
+            if (stamped) { /* keep frames coming until the newest fade completes */                                                     \
+                const monotonic_t until = now + (monotonic_t)(OPT(typing_animation_duration) * 1e6);                                    \
+                if (until > screen->ta.anim_until) screen->ta.anim_until = until;                                                       \
+            }                                                                                                                           \
+        }                                                                                                                               \
+        memcpy(screen->ta.shadow, screen->ta.staging, sz);                                                                              \
+        void *gpu_address = alloc_and_map_vao_buffer_for_full_rewrite(vao_idx, sz, cell_data_buffer);                                   \
+        memcpy(gpu_address, screen->ta.staging, sz);                                                                                    \
+        unmap_vao_buffer(vao_idx, cell_data_buffer);                                                                                    \
+        const size_t birth_bytes = slots * sizeof(uint32_t);                                                                            \
+        void *birth_address = alloc_and_map_vao_buffer_for_full_rewrite(vao_idx, birth_bytes, cell_birth_buffer);                       \
+        memcpy(birth_address, screen->ta.births, birth_bytes);                                                                          \
+        unmap_vao_buffer(vao_idx, cell_birth_buffer);                                                                                   \
+        address = NULL;                                                                                                                 \
+        changed = true;                                                                                                                 \
     }
 
     if (screen->paused_rendering.expires_at) {
@@ -2307,6 +2383,7 @@ configure_cell_vao_attributes(ssize_t vao_idx, unsigned int base_cell, unsigned 
         (uint32_t)(cell_step * selection_stride),
         (size_t)base_cell * selection_stride,
         1);
+    set_vao_attribute(vao_idx, cell_birth_buffer, program_attribute_location(CELL_PROGRAM, "cell_birth"), 1, GPU_ATTRIB_U32, (uint32_t)(cell_step * sizeof(uint32_t)), (size_t)base_cell * sizeof(uint32_t), 1);
 }
 
 static void
@@ -2318,6 +2395,9 @@ configure_padding_vao_attributes(ssize_t vao_idx) {
     set_vao_attribute(vao_idx, padding_cell_data_buffer, program_attribute_location(CELL_PROGRAM, "cell_input"), 2, GPU_ATTRIB_U32, sizeof(CellGPUData), 0, 1);
     set_vao_attribute(
         vao_idx, padding_selection_buffer, program_attribute_location(CELL_PROGRAM, "is_selected"), 1, GPU_ATTRIB_U8, (uint32_t)selection_stride, 0, 1);
+    // The padding cells are background-colored so their birth stamps are
+    // irrelevant; point at the in-bounds start of the main birth buffer
+    set_vao_attribute(vao_idx, cell_birth_buffer, program_attribute_location(CELL_PROGRAM, "cell_birth"), 1, GPU_ATTRIB_U32, sizeof(uint32_t), 0, 1);
 }
 
 static void
@@ -2570,10 +2650,10 @@ blank_canvas(float background_opacity, color_type color_in_srgb, bool for_final_
 }
 
 bool
-send_cell_data_to_gpu(ssize_t vao_idx, Screen *screen, OSWindow *os_window) {
+send_cell_data_to_gpu(ssize_t vao_idx, Screen *screen, OSWindow *os_window, monotonic_t now) {
     bool changed = false;
     if (os_window->fonts_data) {
-        if (cell_prepare_to_render(vao_idx, screen, os_window->fonts_data)) changed = true;
+        if (cell_prepare_to_render(vao_idx, screen, os_window->fonts_data, now)) changed = true;
     }
     return changed;
 }
@@ -2605,7 +2685,7 @@ draw_cells(
     const float bg_alpha = window_background_alpha(os_window, floating_window);
 
     color_type default_bg = cell_update_uniform_block(
-        srd->vao_idx, screen, uniform_buffer, color_table_buffer, &screen->cursor_render_info, os_window, current_inactive_text_alpha, bg_alpha);
+        srd->vao_idx, screen, uniform_buffer, color_table_buffer, &screen->cursor_render_info, os_window, current_inactive_text_alpha, bg_alpha, now);
     set_cell_uniforms(screen->reload_all_gpu_data);
     WindowLogoRenderData *wl;
     if (window && (wl = &window->window_logo) && wl->id && (wl->instance = find_window_logo(global_state.all_window_logos, wl->id)) &&
@@ -3706,7 +3786,7 @@ run_custom_end_shader(OSWindow *os_window, float sx, float sy, monotonic_t now) 
         CursorTrail *ct = NULL;
         d->cursor_trail_age = -1.f;
         for (int i = 0; i < CURSOR_TRAIL_HISTORY_SIZE; i++) d->cursor_trail_history_age[i / 4][i % 4] = -1.f;
-        if (OPT(cursor_trail) && os_window->num_tabs > 0) {
+        if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && os_window->num_tabs > 0) {
             CursorTrail *candidate = &os_window->tabs[os_window->active_tab].cursor_trail;
             if (candidate->needs_render) ct = candidate;
             // The history outlives the trail so that effects started by a move can finish
@@ -3957,7 +4037,8 @@ void
 draw_cursor_trail_if_needed(Tab *tab, Window *active_window) {
     // Called by render_prepared_os_window() at the stacking level of the active
     // window, so that floating windows above it hide the trail
-    if (OPT(cursor_trail) && tab->cursor_trail.needs_render && !(custom_shaders.end.active && custom_shaders.end.bypass_builtin_trail))
+    if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && tab->cursor_trail.needs_render &&
+        !(custom_shaders.end.active && custom_shaders.end.bypass_builtin_trail))
         draw_cursor_trail(&tab->cursor_trail, active_window);
 }
 

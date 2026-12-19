@@ -159,7 +159,9 @@ override_foreground_color(float3 over, float3 under, float colored_sprite) {
 
 [shader("vertex")]
 VertexOutput
-vertex_main([[vk::location(0)]] uint2 cell_input, [[vk::location(2)]] uint is_selected, uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+vertex_main(
+    [[vk::location(0)]] uint2 cell_input, [[vk::location(1)]] uint cell_birth, [[vk::location(2)]] uint is_selected, uint vertex_id: SV_VertexID,
+    uint instance_id: SV_InstanceID) {
     VertexOutput vo;
     const CellInput ci = load_cell(cell_input);
     const uint3 colors = ci.colors;
@@ -215,6 +217,23 @@ vertex_main([[vk::location(0)]] uint2 cell_input, [[vk::location(2)]] uint is_se
         vo.cursor_pos = to_sprite_pos(cell_data.pos, cursor_sprite);
         uint skip_text = uint((sprite_idx[0] & SPRITE_INDEX_MASK) == 0u && decs[0] == 0u && decs[1] == 0u && cursor_sprite == 0u);
         vo.underline_exclusion_pos = to_underline_exclusion_pos(sprite_idx) | (skip_text * SKIP_TEXT_FLAG) | (sprite_idx[0] & SPRITE_FG_MIX_MASK);
+
+        // Aera typing animation: fade in freshly changed cells (the birth
+        // timestamp is stamped by shaders.c when cell content changes). The
+        // cell under the cursor is always drawn at full strength so the input
+        // position stays crisp; the background stays solid.
+        if (crd.anim_duration > 0u && cell_data.has_cursor < 0.5f) {
+            uint age = crd.anim_now - cell_birth;
+            if (age < crd.anim_duration) {
+                float t = float(age) / float(crd.anim_duration);
+                // Ease-out alpha: the character appears quickly then settles
+                vo.effective_text_alpha *= 1.0f - (1.0f - t) * (1.0f - t);
+                // Subtle rise: start one line below and settle into place.
+                // NDC y grows downwards; the background-only pass keeps its
+                // rectangle unmoved (this block does not run for it).
+                vo.position.y += crd.anim_intensity * (1.0f - t) * (2.0f / float(crd.lines));
+            }
+        }
     }
     // }}}
 

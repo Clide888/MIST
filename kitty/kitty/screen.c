@@ -2525,6 +2525,9 @@ dealloc(Screen *self) {
     PyMem_Free(self->overlay_line.original_line.cpu_cells);
     PyMem_Free(self->overlay_line.original_line.render_cells);
     Py_CLEAR(self->overlay_line.overlay_text);
+    free(self->ta.shadow);
+    free(self->ta.staging);
+    free(self->ta.births);
     PyMem_Free(self->main_tabstops);
     Py_CLEAR(self->paused_rendering.linebuf);
     Py_CLEAR(self->paused_rendering.grman);

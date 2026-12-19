@@ -939,6 +939,12 @@ class Parser:
     def cursor_blink_interval(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['cursor_blink_interval'] = cursor_blink_interval(val)
 
+    def cursor_motion_fade(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['cursor_motion_fade'] = to_bool(val)
+
+    def cursor_motion_fade_duration(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['cursor_motion_fade_duration'] = positive_float(val)
+
     def cursor_shape(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['cursor_shape'] = to_cursor_shape(val)
 
@@ -1495,6 +1501,15 @@ class Parser:
 
     def transparent_background_colors(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['transparent_background_colors'] = transparent_background_colors(val)
+
+    def typing_animation(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['typing_animation'] = to_bool(val)
+
+    def typing_animation_duration(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['typing_animation_duration'] = positive_float(val)
+
+    def typing_animation_intensity(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['typing_animation_intensity'] = positive_float(val)
 
     def undercurl_style(self, val: str, ans: dict[str, typing.Any]) -> None:
         val = val.lower()

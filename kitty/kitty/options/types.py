@@ -344,6 +344,8 @@ option_names = (
     'cursor',
     'cursor_beam_thickness',
     'cursor_blink_interval',
+    'cursor_motion_fade',
+    'cursor_motion_fade_duration',
     'cursor_shape',
     'cursor_shape_unfocused',
     'cursor_stop_blinking_after',
@@ -498,6 +500,9 @@ option_names = (
     'text_fg_override_threshold',
     'touch_scroll_multiplier',
     'transparent_background_colors',
+    'typing_animation',
+    'typing_animation_duration',
+    'typing_animation_intensity',
     'undercurl_style',
     'underline_exclusion',
     'underline_hyperlinks',
@@ -578,6 +583,8 @@ class Options:
     cursor: kitty.fast_data_types.Color | None = Color(204, 204, 204)
     cursor_beam_thickness: float = 1.5
     cursor_blink_interval: tuple[float, kitty.options.utils.EasingFunction, kitty.options.utils.EasingFunction] = (-1.0, kitty.options.utils.EasingFunction(), kitty.options.utils.EasingFunction())
+    cursor_motion_fade: bool = True
+    cursor_motion_fade_duration: float = 150.0
     cursor_shape: int = 1
     cursor_shape_unfocused: int = 4
     cursor_stop_blinking_after: float = 15.0
@@ -719,6 +726,9 @@ class Options:
     text_fg_override_threshold: tuple[float, typing.Literal['%', 'ratio']] = (0.0, '%')
     touch_scroll_multiplier: float = 1.0
     transparent_background_colors: tuple[tuple[kitty.fast_data_types.Color, float], ...] = ()
+    typing_animation: bool = True
+    typing_animation_duration: float = 120.0
+    typing_animation_intensity: float = 1.0
     undercurl_style: choices_for_undercurl_style = 'thin-sparse'
     underline_exclusion: tuple[float, typing.Literal['', 'px', 'pt']] = (1.0, '')
     underline_hyperlinks: choices_for_underline_hyperlinks = 'hover'

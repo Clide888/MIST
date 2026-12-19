@@ -302,6 +302,13 @@ typedef struct {
         CursorRenderInfo cursor;
     } last_rendered;
     bool is_dirty, scroll_changed, reload_all_gpu_data, sgr_blink_was_used;
+    // Aera typing animation: render-layer-only per-cell birth state, see shaders.c
+    struct {
+        CellGPUData *shadow, *staging; // CPU copies used to detect changed cells
+        uint32_t *births;              // ms timestamp per cell, 0 = never changed
+        size_t bytes;                  // allocated size of shadow/staging
+        monotonic_t anim_until;        // when the newest fade completes
+    } ta;
     // When the text cache was last garbage collected to stay within the glyph protocol limits
     monotonic_t last_glyph_limit_gc_at;
     // set once a multiline (scale > 1) char has been drawn, used to skip scanning for such chars in hot paths

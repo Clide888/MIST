@@ -952,7 +952,9 @@ unbind_program(void) {
 typedef struct {
     gpu_vertex_layout_t layout;
     size_t num_buffers;
-    gpu_buffer_t buffers[10];
+    // 6 cell-VAO buffers + MAX_SMOOTH_SCROLL_REGIONS region uniforms + the
+    // Aera cell_birth buffer (see CELL_BUFFERS in shaders.c)
+    gpu_buffer_t buffers[12];
 } VAO;
 
 static VAO vaos[4 * MAX_CHILDREN + 10] = {{0}};

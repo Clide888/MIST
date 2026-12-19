@@ -1097,7 +1097,12 @@ prepare_to_render_os_window(
         zero_at_ptr(cri);
         cri->x = TD.screen->cursor->x;
         cri->y = TD.screen->cursor->y;
-        if (send_cell_data_to_gpu(TD.vao_idx, TD.screen, os_window)) needs_render = true;
+        if (send_cell_data_to_gpu(TD.vao_idx, TD.screen, os_window, now)) needs_render = true;
+        if (OPT(typing_animation) && TD.screen->ta.anim_until > now) {
+            needs_render = true;
+            set_maximum_wait(TD.screen->ta.anim_until - now);
+            request_animation_frame(os_window);
+        }
         os_window->needs_layers = os_window->needs_layers || screen_needs_rendering_in_layers(os_window, NULL, TD.screen);
     }
     if (OPT(mouse_hide.hide_wait) > 0 && !is_mouse_hidden(os_window)) {
@@ -1110,7 +1115,7 @@ prepare_to_render_os_window(
     *num_visible_windows = 0;
     color_type first_window_bg = 0;
     bool progress_bar_visible = false;
-    os_window->needs_layers = os_window->needs_layers || (OPT(cursor_trail) && tab->cursor_trail.needs_render);
+    os_window->needs_layers = os_window->needs_layers || ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && tab->cursor_trail.needs_render);
     for (unsigned int i = 0; i < tab->num_windows; i++) {
         Window *w = tab->windows + i;
 #define WD w->render_data
@@ -1188,11 +1193,17 @@ prepare_to_render_os_window(
                     set_maximum_wait(min_gap);
                 }
             }
-            if (send_cell_data_to_gpu(WD.vao_idx, WD.screen, os_window)) needs_render = true;
+            if (send_cell_data_to_gpu(WD.vao_idx, WD.screen, os_window, now)) needs_render = true;
+            // Aera typing animation: keep frames coming until the newest cell fade completes
+            if (OPT(typing_animation) && WD.screen->ta.anim_until > now) {
+                needs_render = true;
+                set_maximum_wait(WD.screen->ta.anim_until - now);
+                request_animation_frame(os_window);
+            }
             if (is_active_window) {
                 // After the upload: the drawn cursor column depends on its bidi maps
                 if (global_state.ime_used && os_window->is_focused) sync_ime_position_with_cursor(os_window, w);
-                if (OPT(cursor_trail)) {
+                if (OPT(cursor_trail) || OPT(cursor_motion_fade)) {
                     if (os_window->last_active_tab != os_window->active_tab && os_window->last_active_tab < os_window->num_tabs) {
                         carry_cursor_trail_to_tab(&tab->cursor_trail, &os_window->tabs[os_window->last_active_tab].cursor_trail);
                         os_window->cursor_blink_zero_time = now;
@@ -1221,7 +1232,12 @@ prepare_to_render_os_window(
             WindowRenderData *trd = &w->window_title_render_data;
             if (trd->screen && trd->geometry.bottom > trd->geometry.top && trd->geometry.right > trd->geometry.left) {
                 trd->screen->cursor_render_info.is_visible = false;
-                if (send_cell_data_to_gpu(trd->vao_idx, trd->screen, os_window)) needs_render = true;
+                if (send_cell_data_to_gpu(trd->vao_idx, trd->screen, os_window, now)) needs_render = true;
+                if (OPT(typing_animation) && trd->screen->ta.anim_until > now) {
+                    needs_render = true;
+                    set_maximum_wait(trd->screen->ta.anim_until - now);
+                    request_animation_frame(os_window);
+                }
             }
         }
     }
