@@ -469,6 +469,12 @@ change_live_resize_state(OSWindow *w, bool in_progress) {
     if (in_progress != w->live_resize.in_progress) {
         w->live_resize.in_progress = in_progress;
         w->live_resize.num_of_resize_events = 0;
+        // Fluid adaptive rendering: each live resize session starts its visual
+        // scale from 1.0 (the previously rendered size) and is re-initialized
+        // on the first fluid draw; ending the session snaps back to normal.
+        w->fluid.active = false;
+        w->fluid.scale = 1.f;
+        w->fluid.at = 0;
         // During a live resize the window contents must be presented
         // immediately, without waiting for the next vertical blank
         gpu_surface_t orig_surface = make_os_window_context_current(w);

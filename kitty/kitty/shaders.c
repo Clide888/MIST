@@ -47,6 +47,16 @@ static_assert(NUM_PROGRAMS <= MAX_GPU_PROGRAMS, "Too many GPU programs");
 // The binding slots of textures and uniform blocks come from the program
 // metadata, see SHADER_BINDING_SLOTS in shaders/slang.py
 
+// Fluid adaptive rendering: true while the OS window is being resized and the
+// fluid_resize option is enabled. The stale picture (grid + chrome) is then
+// rendered scaled to the new window size; the grid itself commits at the
+// usual debounce point, see draw_cells().
+static inline bool
+fluid_live_resize(const OSWindow *os_window) {
+    return OPT(fluid_resize) && os_window->live_resize.in_progress && os_window->live_resize.width > 0 && os_window->live_resize.height > 0 &&
+           os_window->viewport_width > 0 && os_window->viewport_height > 0;
+}
+
 typedef struct UIRenderData {
     unsigned screen_width, screen_height, cell_width, cell_height, screen_left, screen_top, full_framebuffer_width, full_framebuffer_height;
     Window *window;
@@ -2626,6 +2636,57 @@ draw_cells(
         .now = now,
     };
     screen->reload_all_gpu_data = false;
+    // Fluid adaptive rendering: while the OS window is being resized the
+    // committed grid is stale. Render the whole stale picture smoothly scaled
+    // (uniform factor, centered) to fit the current window size, so content
+    // never jumps mid-resize. Pure render-layer transform: the grid, geometry
+    // and SIGWINCH are untouched and commit at the usual debounce point. When
+    // fluid_resize is off or no live resize is in progress this is a no-op.
+    bool fluid = fluid_live_resize(os_window);
+    unsigned fluid_cl = 0, fluid_ct = 0, fluid_cr = 0, fluid_cb = 0;
+    if (fluid) {
+        const int target_w = (int)os_window->live_resize.width, target_h = (int)os_window->live_resize.height;
+        const int old_w = os_window->viewport_width, old_h = os_window->viewport_height;
+        const float s_target = MIN((float)target_w / (float)old_w, (float)target_h / (float)old_h);
+        if (!os_window->fluid.active) {
+            // First fluid draw of this resize session: start from the scale the
+            // content was last rendered at (1.0) so the transition is smooth.
+            os_window->fluid.active = true;
+            os_window->fluid.scale = 1.f;
+            os_window->fluid.at = now;
+        }
+        if (now > os_window->fluid.at) {
+            // Exponential smoothing, evaluated once per frame (multiple draws
+            // in a frame share the same `now`).
+            const double dt = (double)(now - os_window->fluid.at) / 1e9;
+            const double tau = MAX(1.0, (double)OPT(fluid_resize_smoothing)) / 1000.0;
+            os_window->fluid.scale += (s_target - os_window->fluid.scale) * (float)(1.0 - exp(-dt / tau));
+            os_window->fluid.at = now;
+        }
+        const float s = os_window->fluid.scale;
+        // Affine map of the old framebuffer space into the new one: uniform
+        // scale about the old center, re-centered in the new window.
+        const float cx = 0.5f * (float)old_w, cy = 0.5f * (float)old_h;
+        const float ncx = 0.5f * (float)target_w, ncy = 0.5f * (float)target_h;
+        int nl = (int)lroundf(((float)ui.screen_left - cx) * s + ncx);
+        int nt = (int)lroundf(((float)ui.screen_top - cy) * s + ncy);
+        int nw = (int)lroundf((float)ui.screen_width * s);
+        int nh = (int)lroundf((float)ui.screen_height * s);
+        nw = MAX(1, MIN(nw, target_w));
+        nh = MAX(1, MIN(nh, target_h));
+        nl = MAX(0, MIN(nl, target_w - nw));
+        nt = MAX(0, MIN(nt, target_h - nh));
+        fluid_cl = (unsigned)nl;
+        fluid_ct = (unsigned)nt;
+        fluid_cr = (unsigned)(target_w - nl - nw);
+        fluid_cb = (unsigned)(target_h - nt - nh);
+        ui.screen_left = (unsigned)nl;
+        ui.screen_top = (unsigned)nt;
+        ui.screen_width = (unsigned)nw;
+        ui.screen_height = (unsigned)nh;
+        ui.full_framebuffer_width = (unsigned)target_w;
+        ui.full_framebuffer_height = (unsigned)target_h;
+    }
     save_viewport(ui.screen_left, ui.screen_top, ui.screen_width, ui.screen_height);
     if (ui.os_window->needs_layers) draw_cells_with_layers(&ui, srd->vao_idx);
     else draw_cells_without_layers(&ui, srd->vao_idx);
@@ -2635,10 +2696,10 @@ draw_cells(
     if (window) {
         draw_window_padding(
             &ui,
-            window->size_mismatch_padding.left,
-            window->size_mismatch_padding.top,
-            window->size_mismatch_padding.right,
-            window->size_mismatch_padding.bottom,
+            fluid && is_single_window ? fluid_cl : window->size_mismatch_padding.left,
+            fluid && is_single_window ? fluid_ct : window->size_mismatch_padding.top,
+            fluid && is_single_window ? fluid_cr : window->size_mismatch_padding.right,
+            fluid && is_single_window ? fluid_cb : window->size_mismatch_padding.bottom,
             srd->vao_idx,
             !ui.os_window->needs_layers);
     } else if (title_bar_of) {
@@ -2646,7 +2707,8 @@ draw_cells(
         // its title bar. The layout ensures there is no compensatory padding
         // between the title bar and the window border.
         draw_window_padding(
-            &ui, title_bar_of->size_mismatch_padding.left, 0, title_bar_of->size_mismatch_padding.right, 0, srd->vao_idx, !ui.os_window->needs_layers);
+            &ui, fluid ? fluid_cl : title_bar_of->size_mismatch_padding.left, fluid ? fluid_ct : 0,
+            fluid ? fluid_cr : title_bar_of->size_mismatch_padding.right, 0, srd->vao_idx, !ui.os_window->needs_layers);
     }
 }
 // }}}
@@ -2872,9 +2934,10 @@ draw_bg_image(OSWindow *os_window, Tab *tab) {
     BackgroundImage *bg = background_image_for_os_window(os_window);
     if (!bg) return;
     BackgroundImageLayout layout = os_window->background_image.has_layout ? os_window->background_image.layout : OPT(background_image_layout);
+    const bool fluid_lr = fluid_live_resize(os_window);
     BackgroundImageRenderSettings s = {
-        .os_window.width = os_window->viewport_width,
-        .os_window.height = os_window->viewport_height,
+        .os_window.width = fluid_lr ? (int)os_window->live_resize.width : os_window->viewport_width,
+        .os_window.height = fluid_lr ? (int)os_window->live_resize.height : os_window->viewport_height,
         .instance_id = bg->id,
         .layout = layout,
         .linear = OPT(background_image_linear),
@@ -3124,11 +3187,16 @@ start_os_window_rendering(OSWindow *os_window, Tab *tab) {
     // note that during live resize rendering is done in layers
     if (os_window->live_resize.in_progress) blank_os_window(os_window);
     if (os_window->needs_layers) {
+        // During a fluid live resize the whole new window size must fit in the
+        // shared texture, as the scaled picture is drawn into it
+        const bool fluid_lr = fluid_live_resize(os_window);
+        const int need_w = fluid_lr ? MAX(os_window->viewport_width, (int)os_window->live_resize.width) : os_window->viewport_width;
+        const int need_h = fluid_lr ? MAX(os_window->viewport_height, (int)os_window->live_resize.height) : os_window->viewport_height;
         // Ensure the global shared texture is large enough for this window
-        if (global_state.layers_render_texture.width < os_window->viewport_width || global_state.layers_render_texture.height < os_window->viewport_height) {
+        if (global_state.layers_render_texture.width < need_w || global_state.layers_render_texture.height < need_h) {
             free_layers_render_texture();
-            unsigned new_w = (unsigned)MAX(global_state.layers_render_texture.width, os_window->viewport_width);
-            unsigned new_h = (unsigned)MAX(global_state.layers_render_texture.height, os_window->viewport_height);
+            unsigned new_w = (unsigned)MAX(global_state.layers_render_texture.width, need_w);
+            unsigned new_h = (unsigned)MAX(global_state.layers_render_texture.height, need_h);
             setup_shared_render_texture(new_w, new_h, &global_state.layers_render_texture.texture_id);
             global_state.layers_render_texture.width = (int)new_w;
             global_state.layers_render_texture.height = (int)new_h;
@@ -3236,8 +3304,24 @@ start_os_window_rendering(OSWindow *os_window, Tab *tab) {
         }
         set_framebuffer_to_use_for_output(os_window->indirect_output.framebuffer_id);
         bind_framebuffer_for_output(0);
-        save_viewport(0, 0, os_window->viewport_width, os_window->viewport_height);
+        save_viewport(0, 0, fluid_lr ? (int)os_window->live_resize.width : os_window->viewport_width,
+            fluid_lr ? (int)os_window->live_resize.height : os_window->viewport_height);
         clear_current_framebuffer();
+        if (fluid_lr) {
+            // Paint the window background color over the whole new size so the
+            // fluid margin around the scaled grid shows the background rather
+            // than cleared transparency once blitted.
+            color_type color = OPT(background);
+            if (os_window->num_tabs > 0) {
+                Tab *t = os_window->tabs + os_window->active_tab;
+                if (t->num_windows == 1) {
+                    Window *w = t->windows + t->active_window;
+                    Screen *s = w->render_data.screen;
+                    if (s) color = colorprofile_to_color(s->color_profile, s->color_profile->overridden.default_bg, s->color_profile->configured.default_bg).rgb;
+                }
+            }
+            blank_canvas(effective_os_window_alpha(os_window), color, false);
+        }
         draw_bg_image(os_window, tab);
     }
 }
@@ -3505,6 +3589,10 @@ sync_custom_shader_windows_texture(OSWindow *os_window) {
 static void
 run_custom_end_shader(OSWindow *os_window, float sx, float sy, monotonic_t now) {
     bind_program(CUSTOM_END_PROGRAM);
+    // During a fluid live resize the shader covers the whole new window size
+    const bool fluid_lr = fluid_live_resize(os_window);
+    const int vw = fluid_lr ? (int)os_window->live_resize.width : os_window->viewport_width;
+    const int vh = fluid_lr ? (int)os_window->live_resize.height : os_window->viewport_height;
     struct GPUCustomEndData {
         float src_rect[4];
         float dest_rect[4];
@@ -3591,8 +3679,7 @@ run_custom_end_shader(OSWindow *os_window, float sx, float sy, monotonic_t now) 
         if (t->num_windows) {
             Window *w = t->windows + t->active_window;
             active_win_geom = w->render_data.geometry;
-            if (os_window->viewport_width && os_window->viewport_height)
-                window_padding_in_uv(w, (float)os_window->viewport_width, (float)os_window->viewport_height, d->active_window_padding);
+            if (vw && vh) window_padding_in_uv(w, (float)vw, (float)vh, d->active_window_padding);
             Screen *s = w->render_data.screen;
             if (s) {
                 active_bg = colorprofile_to_color(s->color_profile, s->color_profile->overridden.default_bg, s->color_profile->configured.default_bg).rgb;
@@ -3676,9 +3763,9 @@ run_custom_end_shader(OSWindow *os_window, float sx, float sy, monotonic_t now) 
         FILL_COLOR3(d->cursor_trail_color, trail_color);
     }
 #undef FILL_COLOR3
-    d->viewport_size_pixels[0] = (uint32_t)os_window->viewport_width;
-    d->viewport_size_pixels[1] = (uint32_t)os_window->viewport_height;
-    const float vpw = (float)os_window->viewport_width, vph = (float)os_window->viewport_height;
+    d->viewport_size_pixels[0] = (uint32_t)vw;
+    d->viewport_size_pixels[1] = (uint32_t)vh;
+    const float vpw = (float)vw, vph = (float)vh;
     if (vpw > 0 && vph > 0) {
         d->mouse_pos[0] = (float)os_window->mouse_x / vpw;
         d->mouse_pos[1] = 1.f - (float)os_window->mouse_y / vph;
@@ -3747,7 +3834,6 @@ run_custom_end_shader(OSWindow *os_window, float sx, float sy, monotonic_t now) 
     if (custom_shaders.end.has_pointer_map && group_loc >= 0) update_pointer_map(os_window, group_loc);
     const unsigned num_groups = (unsigned)custom_shaders.end.num_groups;
     const unsigned textures_mask = custom_shaders.end.textures;
-    const int vw = os_window->viewport_width, vh = os_window->viewport_height;
 
     // Named texture IDs and their render-target FBOs, indexed by NamedTexture enum value
     const gpu_texture_t named_tex_ids[4] = {
@@ -3878,12 +3964,18 @@ draw_cursor_trail_if_needed(Tab *tab, Window *active_window) {
 static void
 stop_os_window_rendering(OSWindow *os_window, Tab *tab UNUSED, Window *active_window UNUSED, monotonic_t now) {
     if (os_window->needs_layers) {
-        float sx = global_state.layers_render_texture.width > 0 ? (float)os_window->viewport_width / (float)global_state.layers_render_texture.width : 1.f;
-        float sy = global_state.layers_render_texture.height > 0 ? (float)os_window->viewport_height / (float)global_state.layers_render_texture.height : 1.f;
+        // During a fluid live resize the whole new window size (not just the
+        // old viewport) holds content: the scaled picture and its background
+        // margin cover it, so blit all of it.
+        const bool fluid_lr = fluid_live_resize(os_window);
+        const int blit_w = fluid_lr ? (int)os_window->live_resize.width : os_window->viewport_width;
+        const int blit_h = fluid_lr ? (int)os_window->live_resize.height : os_window->viewport_height;
+        float sx = global_state.layers_render_texture.width > 0 ? (float)blit_w / (float)global_state.layers_render_texture.width : 1.f;
+        float sy = global_state.layers_render_texture.height > 0 ? (float)blit_h / (float)global_state.layers_render_texture.height : 1.f;
         if (custom_shaders.end.active && os_window->shader_anim.has_active_shaders) {
             // debug_rendering("Custom end shader running (groups=%zu)\n", custom_shaders.end.num_groups);
             restore_viewport();
-            if (os_window->live_resize.in_progress) save_viewport(0, 0, os_window->viewport_width, os_window->viewport_height);
+            if (os_window->live_resize.in_progress) save_viewport(0, 0, blit_w, blit_h);
             run_custom_end_shader(os_window, sx, sy, now);
         } else {
             // debug_rendering("Custom shaders inactive, falling back to blit\n");
@@ -3894,12 +3986,14 @@ stop_os_window_rendering(OSWindow *os_window, Tab *tab UNUSED, Window *active_wi
             param_4f(program_param(BLIT_PROGRAM, "src_rect"), 0, 0, sx, sy);
             param_4f(program_param(BLIT_PROGRAM, "dest_rect"), -1, -1, 1, 1);
             restore_viewport();
-            if (os_window->live_resize.in_progress) save_viewport(0, 0, os_window->viewport_width, os_window->viewport_height);
+            if (os_window->live_resize.in_progress) save_viewport(0, 0, blit_w, blit_h);
             draw_quad(false, 0);
         }
         if (os_window->live_resize.in_progress) {
             restore_viewport();
-            draw_resizing_text(os_window);
+            // In fluid mode the content itself shows the scale, so the
+            // "N by M cells" overlay is only drawn in compatibility mode.
+            if (!fluid_lr) draw_resizing_text(os_window);
         }
     }
     draw_software_rendering_banner(os_window, now);

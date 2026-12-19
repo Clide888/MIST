@@ -2167,6 +2167,35 @@ does not currently work on Wayland.
 )
 
 opt(
+    'fluid_resize',
+    'yes',
+    option_type='to_bool',
+    ctype='bool',
+    long_text="""
+Fluid adaptive rendering: while the OS window is being resized, the terminal
+grid (rows and columns) is rendered smoothly scaled to fit the window at all
+times, so the content never jumps or flickers mid-resize. The actual grid is
+still reflowed and the program running in kitty is still notified with SIGWINCH
+at the usual debounce point (see :opt:`resize_debounce_time`), so terminal
+correctness is unaffected. Set to :code:`no` for the classic behavior where the
+stale grid stays at its old size until the resize finishes.
+""",
+)
+
+opt(
+    'fluid_resize_smoothing',
+    '100',
+    option_type='positive_float',
+    ctype='float',
+    long_text="""
+The time constant (in milliseconds) for exponential smoothing of the fluid
+resize scale (see :opt:`fluid_resize`). Smaller values follow the window size
+more tightly, larger values feel heavier and smoother. Only used when
+:opt:`fluid_resize` is enabled.
+""",
+)
+
+opt(
     'visual_window_select_characters',
     defval=string.digits[1:] + '0' + string.ascii_uppercase,
     option_type='visual_window_select_characters',
@@ -4271,42 +4300,6 @@ egr()  # }}}
 agr('shortcuts.window', 'Window management')
 
 map(
-    'New window',
-    'new_window kitty_mod+enter new_window',
-    long_text="""
-You can open a new :term:`kitty window <window>` running an arbitrary program,
-for example::
-
-    map kitty_mod+y launch mutt
-
-You can open a new window with the current working directory set to the working
-directory of the current window using::
-
-    map ctrl+alt+enter launch --cwd=current
-
-You can open a new window that is allowed to control kitty via
-the kitty remote control facility with :option:`launch --allow-remote-control`.
-Any programs running in that window will be allowed to control kitty.
-For example::
-
-    map ctrl+enter launch --allow-remote-control some_program
-
-You can open a new window next to the currently active window or as the first
-window, with::
-
-    map ctrl+n launch --location=neighbor
-    map ctrl+f launch --location=first
-
-For more details, see :doc:`launch`.
-""",
-)
-map(
-    'New window',
-    'new_window cmd+enter new_window',
-    only='macos',
-)
-
-map(
     'New OS window',
     'new_os_window --allow-fallback=shifted,ascii kitty_mod+n new_os_window',
     long_text="""
@@ -4331,155 +4324,6 @@ map(
     only='macos',
 )
 
-map(
-    'Next window',
-    'next_window kitty_mod+] next_window',
-)
-
-map(
-    'Previous window',
-    'previous_window kitty_mod+[ previous_window',
-)
-
-map(
-    'Move window forward',
-    'move_window_forward --allow-fallback=shifted,ascii kitty_mod+f move_window_forward',
-)
-
-map(
-    'Move window backward',
-    'move_window_backward --allow-fallback=shifted,ascii kitty_mod+b move_window_backward',
-)
-
-map(
-    'Move window to top',
-    'move_window_to_top kitty_mod+` move_window_to_top',
-)
-
-map(
-    'Start resizing window',
-    'start_resizing_window --allow-fallback=shifted,ascii kitty_mod+r start_resizing_window',
-)
-map(
-    'Start resizing window',
-    'start_resizing_window --allow-fallback=shifted,ascii cmd+r start_resizing_window',
-    only='macos',
-)
-
-map(
-    'First window',
-    'first_window kitty_mod+1 first_window',
-)
-map(
-    'First window',
-    'first_window cmd+1 first_window',
-    only='macos',
-)
-
-map(
-    'Second window',
-    'second_window kitty_mod+2 second_window',
-)
-map(
-    'Second window',
-    'second_window cmd+2 second_window',
-    only='macos',
-)
-
-map(
-    'Third window',
-    'third_window kitty_mod+3 third_window',
-)
-map(
-    'Third window',
-    'third_window cmd+3 third_window',
-    only='macos',
-)
-
-map(
-    'Fourth window',
-    'fourth_window kitty_mod+4 fourth_window',
-)
-map(
-    'Fourth window',
-    'fourth_window cmd+4 fourth_window',
-    only='macos',
-)
-
-map(
-    'Fifth window',
-    'fifth_window kitty_mod+5 fifth_window',
-)
-map(
-    'Fifth window',
-    'fifth_window cmd+5 fifth_window',
-    only='macos',
-)
-
-map(
-    'Sixth window',
-    'sixth_window kitty_mod+6 sixth_window',
-)
-map(
-    'Sixth window',
-    'sixth_window cmd+6 sixth_window',
-    only='macos',
-)
-
-map(
-    'Seventh window',
-    'seventh_window kitty_mod+7 seventh_window',
-)
-map(
-    'Seventh window',
-    'seventh_window cmd+7 seventh_window',
-    only='macos',
-)
-
-map(
-    'Eighth window',
-    'eighth_window kitty_mod+8 eighth_window',
-)
-map(
-    'Eighth window',
-    'eighth_window cmd+8 eighth_window',
-    only='macos',
-)
-
-map(
-    'Ninth window',
-    'ninth_window kitty_mod+9 ninth_window',
-)
-map(
-    'Ninth window',
-    'ninth_window cmd+9 ninth_window',
-    only='macos',
-)
-
-map(
-    'Tenth window',
-    'tenth_window kitty_mod+0 tenth_window',
-)
-
-map(
-    'Visually select and focus window',
-    'focus_visible_window kitty_mod+f7 focus_visible_window',
-    long_text="""
-Display overlay numbers and alphabets on the window, and switch the focus to the
-window when you press the key. When there are only two windows, the focus will
-be switched directly without displaying the overlay. You can change the overlay
-characters and their order with option :opt:`visual_window_select_characters`.
-When a character would be covered by a floating window, or a window would have
-no character, the windows are instead chosen from a list of their titles.
-""",
-)
-map(
-    'Visually swap window with another',
-    'swap_with_window kitty_mod+f8 swap_with_window',
-    long_text="""
-Works like :ac:`focus_visible_window` above, but swaps the window.
-""",
-)
 egr()  # }}}
 
 
@@ -4487,78 +4331,11 @@ egr()  # }}}
 agr('shortcuts.tab', 'Tab management')
 
 map(
-    'Next tab',
-    'next_tab kitty_mod+right next_tab',
-)
-map(
-    'Next tab',
-    'next_tab shift+cmd+] next_tab',
-    only='macos',
-)
-map(
-    'Next tab',
-    'next_tab ctrl+tab next_tab',
-)
-
-map(
-    'Previous tab',
-    'previous_tab kitty_mod+left previous_tab',
-)
-map(
-    'Previous tab',
-    'previous_tab shift+cmd+[ previous_tab',
-    only='macos',
-)
-map(
-    'Previous tab',
-    'previous_tab ctrl+shift+tab previous_tab',
-)
-
-map(
-    'New tab',
-    'new_tab --allow-fallback=shifted,ascii kitty_mod+t new_tab',
-)
-map(
-    'New tab',
-    'new_tab --allow-fallback=shifted,ascii cmd+t new_tab',
-    only='macos',
-)
-
-map(
-    'Close tab',
-    'close_tab --allow-fallback=shifted,ascii kitty_mod+q close_tab',
-)
-map(
-    'Close tab',
-    'close_tab --allow-fallback=shifted,ascii cmd+w close_tab',
-    only='macos',
-)
-
-map(
     'Close OS window',
     'close_os_window --allow-fallback=shifted,ascii shift+cmd+w close_os_window',
     only='macos',
 )
 
-map(
-    'Move tab forward',
-    'move_tab_forward kitty_mod+. move_tab_forward',
-)
-
-map(
-    'Move tab backward',
-    'move_tab_backward kitty_mod+, move_tab_backward',
-)
-
-map(
-    'Set tab title',
-    'set_tab_title --allow-fallback=shifted,ascii kitty_mod+alt+t set_tab_title',
-)
-map(
-    'Set tab title',
-    'set_tab_title --allow-fallback=shifted,ascii shift+cmd+i set_tab_title',
-    only='macos',
-)
 egr("""
 You can also create shortcuts to go to specific :term:`tabs <tab>`, with
 :code:`1` being the first tab, :code:`2` the second tab and :code:`-1` being the
@@ -4581,10 +4358,6 @@ end of the tabs list, use::
 # shortcuts.layout {{{
 agr('shortcuts.layout', 'Layout management')
 
-map(
-    'Next layout',
-    'next_layout --allow-fallback=shifted,ascii kitty_mod+l next_layout',
-)
 egr("""
 You can also create shortcuts to switch to specific :term:`layouts <layout>`::
 

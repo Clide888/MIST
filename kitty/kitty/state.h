@@ -136,6 +136,10 @@ typedef struct Options {
     bool force_ltr;
     bool confirm_quit_on_logout;
     bool resize_in_steps;
+    // Fluid adaptive rendering: during a live resize the (stale) grid is
+    // rendered scaled to fit the window, see shaders.c draw_cells()
+    bool fluid_resize;
+    float fluid_resize_smoothing; // ms, time constant for scale smoothing
     bool close_on_child_death;
     // remap_modifier: modifier_remap[i] is the mask that the modifier at bit i
     // is presented as, or 0 to leave it alone. modifier_remap_mask is the OR of
@@ -700,6 +704,13 @@ typedef struct OSWindow {
     bool viewport_size_dirty, viewport_updated_at_least_once;
     monotonic_t viewport_resized_at;
     LiveResizeInfo live_resize;
+    // Fluid adaptive rendering state (render layer only): the smoothed visual
+    // scale applied to the stale grid during a live resize, see shaders.c
+    struct {
+        float scale;   // current smoothed scale
+        monotonic_t at; // when scale was last updated
+        bool active;   // whether a fluid resize session has been initialized
+    } fluid;
     bool has_pending_resizes, shown_once, ignore_resize_events;
     unsigned int redraw_count;
     WindowChromeState last_window_chrome;

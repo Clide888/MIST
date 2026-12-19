@@ -74,10 +74,6 @@ def generate_stub() -> None:
 
     do(panel_kitten_options_spec(), 'PanelCLIOptions')
 
-    from kittens.resize_window.main import OPTIONS
-
-    do(OPTIONS(), 'ResizeCLIOptions')
-
     from kittens.unicode_input.main import OPTIONS
 
     do(OPTIONS(), 'UnicodeCLIOptions')

@@ -174,7 +174,6 @@ from .session import (
     create_sessions,
     default_save_as_session_opts,
     get_os_window_sizing_data,
-    goto_session,
     most_recent_session,
     save_as_session,
 )
@@ -1455,7 +1454,6 @@ class Boss:
                 w.close_confirmed = True
             self.mark_window_for_close(window_id)
 
-    @ac('tab', 'Close the current tab')
     def close_tab(self, tab: Tab | None = None) -> None:
         if tab is None and self.window_for_dispatch:
             tab = self.window_for_dispatch.tabref()
@@ -1471,15 +1469,6 @@ class Boss:
         else:
             tm = self.active_tab_manager
         return tm
-
-    @ac('tab', 'Close all the tabs in the current OS window other than the currently active tab')
-    def close_other_tabs_in_os_window(self) -> None:
-        tm = self.active_tab_manager_with_dispatch
-        if tm is not None and len(tm.tabs) > 1:
-            active_tab = self.active_tab
-            for tab in tm:
-                if tab is not active_tab:
-                    self.close_tab(tab)
 
     @ac('win', 'Close all other OS Windows other than the OS Window containing the currently active window')
     def close_other_os_windows(self) -> None:
@@ -2211,25 +2200,6 @@ class Boss:
 
         return self.choose_entry(msg, windows, chosen, hints_args=('--hints-offset=0', '--alphabet', get_options().visual_window_select_characters.lower()))
 
-    @ac(
-        'win',
-        """
-        Resize the active window interactively
-
-        See :ref:`window_resizing` for details.
-        """,
-    )
-    def start_resizing_window(self) -> None:
-        w = self.window_for_dispatch or self.active_window
-        if w is None:
-            return
-        overlay_window = self.run_kitten_with_metadata(
-            'resize_window',
-            args=[f'--horizontal-increment={get_options().window_resize_step_cells}', f'--vertical-increment={get_options().window_resize_step_lines}'],
-        )
-        if overlay_window is not None:
-            overlay_window.allow_remote_control = True
-
     def resize_layout_window(self, window: Window, increment: float, is_horizontal: bool, reset: bool = False, fraction: float = 0) -> bool | None | str:
         tab = window.tabref()
         if tab is None or not increment:
@@ -2331,8 +2301,8 @@ class Boss:
 
         For example::
 
-            map kitty_mod+e combine : new_window : next_layout
-            map kitty_mod+e combine | new_tab | goto_tab -1
+            map kitty_mod+e combine : increase_font_size all +2.0 : set_background_opacity 0.9
+            map kitty_mod+e combine | set_background_opacity 1 | change_font_size all 0
         """,
     )
     def combine(self, action_definition: str, window_for_dispatch: Window | None = None, dispatch_type: str = 'KeyPress', raise_error: bool = False) -> bool:
@@ -2981,21 +2951,6 @@ class Boss:
         else:
             w = window
             tab = w.tabref() if w else None
-        resize_session = None
-        if w is not None and tab is not None and resolved_kitten(kitten) == 'resize_window':
-            group = tab.windows.group_for_window(w)
-            if group is not None:
-                for i, overlay in enumerate(group.windows):
-                    if i and overlay.is_resize_overlay:
-                        # Replace the existing resize UI so that the options for
-                        # this invocation take effect, but keep its snapshot of
-                        # the sizes from when resize mode was first opened.
-                        from .rc.resize_window_edge import resize_window_edge
-
-                        resize_session = resize_window_edge.sessions.pop(overlay, None)
-                        w = group.windows[i - 1]
-                        self.mark_window_for_close(overlay)
-                        break
         args = list(args)
         if w is not None and '@selection' in args and (sel := self.data_for_at(which='@selection', window=w)):
             args = [sel if xa == '@selection' else xa for xa in args]
@@ -3093,14 +3048,6 @@ class Boss:
             wid = w.id
             overlay_window.actions_on_close.append(partial(self.on_kitten_finish, wid, custom_callback or end_kitten.handle_result, default_data=default_data))
             overlay_window.open_url_handler = end_kitten.open_url_handler
-            if resolved_kitten(kitten) == 'resize_window':
-                # The resize kitten sends commands over the overlay's terminal.
-                # Also allow it when launched directly with configurable options.
-                overlay_window.allow_remote_control = True
-                overlay_window.is_resize_overlay = True
-                from .rc.resize_window_edge import resize_window_edge
-
-                resize_window_edge.start_session(overlay_window, tab.current_layout, resize_session)
             if action_on_removal is not None:
 
                 def callback_wrapper(*a: Any) -> None:
@@ -3197,24 +3144,6 @@ class Boss:
         data = collect_keys_data(get_options())
         self.run_kitten_with_metadata('command-palette', input_data=json.dumps(data), window=self.window_for_dispatch, floating=floating, float_over_tab=True)
 
-    @ac(
-        'tab',
-        """
-        Change the title of the active tab interactively, by typing in the new title.
-        If you specify an argument to this action then that is used as the title instead of asking for it.
-        Use the empty string ("") to reset the title to default. Use a space (" ") to indicate that the
-        prompt should not be pre-filled. For example::
-
-            # interactive usage
-            map f1 set_tab_title
-            # set a specific title
-            map f2 set_tab_title some title
-            # reset to default
-            map f3 set_tab_title ""
-            # interactive usage without prefilled prompt
-            map f3 set_tab_title " "
-        """,
-    )
     def set_tab_title(self, title: str | None = None) -> None:
         tab = self.window_for_dispatch.tabref() if self.window_for_dispatch else self.active_tab
         if tab:
@@ -3346,26 +3275,18 @@ class Boss:
             if at is not None:
                 env['KITTY_SHELL_ACTIVE_TAB_ID'] = str(at.id)
             kw['env'] = env
-        if window_type == 'tab':
-            tab = self._new_tab(SpecialWindow(cmd, **kw))
-            if tab is not None:
-                # Not the last window in the tab, which could be an OS window dock
-                for w in tab.windows.iter_tab_windows():
-                    window = w
-        elif window_type == 'os_window':
-            os_window_id = self._new_os_window(SpecialWindow(cmd, **kw))
-            for tab in self.os_window_map[os_window_id]:
-                for w in tab:
-                    window = w
-        elif window_type == 'overlay':
+        if window_type == 'overlay':
             tab = self.active_tab
             if aw is not None and tab is not None:
                 kw['overlay_for'] = aw.id
                 window = tab.new_special_window(SpecialWindow(cmd, **kw))
         else:
-            tab = self.active_tab
-            if tab is not None:
-                window = tab.new_special_window(SpecialWindow(cmd, **kw))
+            # Aera: the kitty shell (window/tab variants) always opens in its
+            # own application window
+            os_window_id = self._new_os_window(SpecialWindow(cmd, **kw))
+            for tab in self.os_window_map[os_window_id]:
+                for w in tab:
+                    window = w
 
         path, ext = os.path.splitext(logo_png_file)
         window.set_logo(f'{path}-128{ext}', position='bottom-right', alpha=0.25)
@@ -3668,40 +3589,11 @@ class Boss:
             if w:
                 w.paste_with_actions(text)
 
-    @ac(
-        'tab',
-        """
-        Go to the specified tab, by number, starting with 1
-
-        Zero and negative numbers go to previously active tabs.
-        Use the :ac:`select_tab` action to interactively select a tab
-        to go to.
-        """,
-    )
-    def goto_tab(self, tab_num: int) -> None:
-        tm = self.active_tab_manager_with_dispatch
-        if tm is not None:
-            tm.goto_tab(tab_num - 1)
-
     def set_active_tab(self, tab: Tab) -> bool:
         tm = self.active_tab_manager
         if tm is not None:
             return tm.set_active_tab(tab)
         return False
-
-    @ac('tab', 'Make the next tab active')
-    def next_tab(self) -> None:
-        tm = self.active_tab_manager_with_dispatch
-        if tm is not None:
-            tm.next_tab()
-
-    @ac('tab', 'Make the previous tab active')
-    def previous_tab(self) -> None:
-        tm = self.active_tab_manager_with_dispatch
-        if tm is not None:
-            tm.next_tab(-1)
-
-    prev_tab = previous_tab
 
     def process_stdin_source(
         self, window: Window | None = None, stdin: str | None = None, copy_pipe_data: dict[str, Any] | None = None
@@ -3855,14 +3747,14 @@ class Boss:
         def create_window() -> SpecialWindowInstance:
             return self.special_window_for_cmd(cmd, stdin=source, as_overlay=dest == 'overlay', cwd_from=cwd_from)
 
-        if dest == 'overlay' or dest == 'window':
+        if dest == 'overlay':
             tab = self.active_tab
             if tab is not None:
                 return tab.new_special_window(create_window())
-        elif dest == 'tab':
-            tm = self.active_tab_manager
-            if tm is not None:
-                tm.new_tab(special_window=create_window(), cwd_from=cwd_from)
+        elif dest in ('tab', 'window'):
+            # Aera: there is only ever one terminal per application window, so
+            # launching into a new window/tab opens a new application window.
+            self._new_os_window(create_window(), cwd_from=cwd_from)
         elif dest == 'os_window':
             self._new_os_window(create_window(), cwd_from=cwd_from)
         elif dest in ('clipboard', 'primary'):
@@ -3900,95 +3792,6 @@ class Boss:
             cmd.append(arg)
         return SpecialWindow(cmd, stdin, cwd_from=cwd_from, launch_request=user_launch_request(launch_type, cwd_from))
 
-    def _new_tab(self, args: SpecialWindowInstance | Iterable[str], cwd_from: CwdRequest | None = None, as_neighbor: bool = False) -> Tab | None:
-        special_window = None
-        if isinstance(args, SpecialWindowInstance):
-            special_window = args
-        else:
-            args = tuple(args)
-            if args:
-                special_window = self.args_to_special_window(args, cwd_from=cwd_from, launch_type='tab')
-        if not self.os_window_map:
-            self.add_os_window()
-        tm = self.active_tab_manager
-        if tm is None and not self.os_window_map:
-            os_window_id = self.add_os_window()
-            tm = self.os_window_map.get(os_window_id)
-        if tm is not None:
-            return tm.new_tab(special_window=special_window, cwd_from=cwd_from, as_neighbor=as_neighbor)
-        return None
-
-    def _create_tab(self, args: list[str], cwd_from: CwdRequest | None = None) -> None:
-        as_neighbor = False
-        if args and args[0].startswith('!'):
-            as_neighbor = 'neighbor' in args[0][1:].split(',')
-            args = args[1:]
-        self._new_tab(args, as_neighbor=as_neighbor, cwd_from=cwd_from)
-
-    @ac('tab', 'Create a new tab')
-    def new_tab(self, *args: str) -> None:
-        self._create_tab(list(args))
-
-    @ac(
-        'tab',
-        """
-        Create a new tab with working directory for the window in it set to the same as the active window.
-        The tab is added to the currently active :ref:`session <sessions>`, if any.
-    """,
-    )
-    def new_tab_with_cwd(self, *args: str) -> None:
-        self._create_tab(list(args), cwd_from=CwdRequest(self.window_for_dispatch or self.active_window_for_cwd))
-
-    def new_tab_with_wd(self, wd: str | list[str], str_is_multiple_paths: bool = False) -> None:
-        if isinstance(wd, str):
-            wd = wd.split(os.pathsep) if str_is_multiple_paths else [wd]
-        for path in wd:
-            special_window = SpecialWindow(None, cwd=path, launch_request=user_launch_request('tab'))
-            self._new_tab(special_window)
-
-    def _new_window(self, args: list[str], cwd_from: CwdRequest | None = None) -> Window | None:
-        if not self.os_window_map:
-            os_window_id = self.add_os_window()
-            tm = self.os_window_map.get(os_window_id)
-            if tm is not None and not tm.active_tab:
-                tm.new_tab(empty_tab=True)
-        tab = self.active_tab
-        if tab is None:
-            return None
-        allow_remote_control = False
-        location = None
-        if args and args[0].startswith('!'):
-            location = args[0][1:].lower()
-            args = args[1:]
-        if args and args[0] == '@':
-            args = args[1:]
-            allow_remote_control = True
-        if args:
-            w = tab.new_special_window(self.args_to_special_window(args, cwd_from=cwd_from), location=location, allow_remote_control=allow_remote_control)
-        else:
-            w = tab.new_window(
-                cwd_from=cwd_from, location=location, allow_remote_control=allow_remote_control, launch_request=user_launch_request('window', cwd_from)
-            )
-        if cwd_from is not None and (sw := cwd_from.window):
-            w.created_in_session_name = sw.effective_session_name
-        return w
-
-    @ac('win', 'Create a new window')
-    def new_window(self, *args: str) -> None:
-        self._new_window(list(args))
-
-    @ac(
-        'win',
-        """
-        Create a new window with working directory same as that of the active window.
-        The new window will belong to the active :ref:`session <sessions>` if any.""",
-    )
-    def new_window_with_cwd(self, *args: str) -> None:
-        w = self.window_for_dispatch or self.active_window_for_cwd
-        if w is None:
-            return self.new_window(*args)
-        self._new_window(list(args), cwd_from=CwdRequest(w))
-
     @ac(
         'misc',
         """
@@ -4010,18 +3813,6 @@ class Boss:
             opts.source_window = opts.source_window or f'id:{self.window_for_dispatch.id}'
             opts.next_to = opts.next_to or f'id:{self.window_for_dispatch.id}'
         launch(self, opts, args_)
-
-    @ac('tab', 'Move the active tab forward. You can also use drag and drop to re-arrange tabs.')
-    def move_tab_forward(self) -> None:
-        tm = self.active_tab_manager
-        if tm is not None:
-            tm.move_tab(1)
-
-    @ac('tab', 'Move the active tab backward. You can also use drag and drop to re-arrange tabs.')
-    def move_tab_backward(self) -> None:
-        tm = self.active_tab_manager_with_dispatch
-        if tm is not None:
-            tm.move_tab(-1)
 
     @ac(
         'misc',
@@ -4441,10 +4232,6 @@ class Boss:
         )
         return q if isinstance(q, Window) else None
 
-    @ac('session', 'Switch to the specified session, creating it if not already present. See :ref:`goto_session`.')
-    def goto_session(self, *cmdline: str) -> None:
-        goto_session(self, cmdline)
-
     @ac('session', 'Save the current kitty state as a session file. See :ref:`save_as_session`.')
     def save_as_session(self, *cmdline: str) -> None:
         save_as_session(self, cmdline)
@@ -4466,46 +4253,6 @@ class Boss:
     )
     def close_session(self, *cmdline: str) -> None:
         close_session_with_confirm(self, cmdline)
-
-    @ac(
-        'session',
-        """
-        Change the session the active window belongs to.
-        Accepts the same arguments as :ref:`kitten @ set-session <at-set-session>`,
-        so it can be used for tabs and other windows as well. See :ref:`moving_to_session` for details.
-
-        Examples::
-            # Move the active window to the session named work
-            map f1 set_session work
-            # Move the active tab and all its windows to the session named work
-            map f2 set_session --match-tab=state:active work
-            # Remove the active window from its session
-            map f3 set_session !
-    """,
-    )
-    def set_session(self, *args: str) -> None:
-        self.remote_control('set-session', *args)
-
-    @ac('tab', 'Interactively select a tab to switch to')
-    def select_tab(self) -> None:
-
-        def chosen(ans: None | str | int) -> None:
-            if isinstance(ans, int):
-                for tab in self.all_tabs:
-                    if tab.id == ans:
-                        self.set_active_tab(tab)
-
-        def format_tab_title(tab: Tab) -> str:
-            w = 'windows' if tab.num_window_groups > 1 else 'window'
-            return f'{tab.name or tab.title} [{tab.num_window_groups} {w}]'
-
-        w = self.window_for_dispatch or self.active_window
-        ct = w.tabref() if w else None
-        self.choose_entry(
-            'Choose a tab to switch to',
-            ((None, f'Current tab: {format_tab_title(t)}') if t is ct else (t.id, format_tab_title(t)) for t in self.all_tabs),
-            chosen,
-        )
 
     @ac(
         'win',
@@ -4535,77 +4282,6 @@ class Boss:
             if not naturally_visible:
                 t.force_show_title_bars = not currently_forced
                 t.relayout()
-
-    @ac(
-        'win',
-        """
-        Detach a window, moving it to another tab or OS Window
-
-        See :ref:`detaching windows <detach_window>` for details.
-        """,
-    )
-    def detach_window(self, *args: str) -> None:
-        if args and args[0].startswith('-'):
-            return self.remote_control('detach-window', *args)
-        if not args or args[0] == 'new':
-            return self._move_window_to(target_os_window_id='new')
-        if args[0] in ('new-tab', 'tab-prev', 'tab-left', 'tab-right', 'new-tab-left', 'new-tab-right'):
-            if args[0] == 'new-tab':
-                where = 'new'
-            elif args[0] == 'new-tab-right':
-                where = 'new_after'
-            elif args[0] == 'new-tab-left':
-                where = 'new_before'
-            else:
-                where = args[0][4:]
-            return self._move_window_to(target_tab_id=where)
-        w = self.window_for_dispatch or self.active_window
-        ct = w.tabref() if w else None
-        items: list[tuple[str | int, str]] = [(t.id, t.effective_title) for t in self.all_tabs if t is not ct]
-        items.append(('new_tab', 'New tab'))
-        items.append(('new_os_window', 'New OS Window'))
-        target_window = w
-
-        def chosen(ans: None | str | int) -> None:
-            if ans is not None:
-                if isinstance(ans, str):
-                    if ans == 'new_os_window':
-                        self._move_window_to(target_os_window_id='new')
-                    elif ans == 'new_tab':
-                        self._move_window_to(target_tab_id=ans)
-                else:
-                    self._move_window_to(target_window, target_tab_id=ans)
-
-        self.choose_entry('Choose a tab to move the window to', items, chosen)
-
-    @ac(
-        'tab',
-        """
-        Detach a tab, moving it to another OS Window. You can also use drag and drop to detach tabs.
-
-        See :ref:`detaching windows <detach_window>` for details.
-        """,
-    )
-    def detach_tab(self, *args: str) -> None:
-        if not args or args[0] == 'new':
-            self._move_tab_to()
-            return
-
-        items: list[tuple[str | int, str]] = []
-        ct = self.active_tab_manager_with_dispatch
-        for osw_id, tm in self.os_window_map.items():
-            if tm is not ct and tm.active_tab:
-                items.append((osw_id, get_os_window_title(osw_id, True) or tm.active_tab.effective_title))
-        items.append(('new', 'New OS Window'))
-        w = self.window_for_dispatch or self.active_window
-        target_tab = w.tabref() if w else None
-
-        def chosen(ans: None | int | str) -> None:
-            if ans is not None:
-                os_window_id = None if isinstance(ans, str) else ans
-                self._move_tab_to(tab=target_tab, target_os_window_id=os_window_id)
-
-        self.choose_entry('Choose an OS window to move the tab to', items, chosen)
 
     def set_background_image(
         self,
@@ -4717,14 +4393,6 @@ class Boss:
             case _:
                 self.show_error(_('Unknown color scheme type'), _('{} is not a valid color scheme type').format(which))
 
-    @ac('debug', """ Start a test drag operation, for use with mouse_map """)
-    def test_dragging(self) -> None:
-        if wid := current_os_window():
-            with open(logo_png_file, 'rb') as f:
-                rgba, width, height = load_png_data(f.read())
-            drag_data = {'text/plain': b'This is a test drag of some basic text with the kitty logo as the drag icon.'}
-            start_drag_with_data(wid, drag_data, ((rgba, width, height),))
-
     def launch_urls(self, *urls: str, no_replace_window: bool = False) -> None:
         from .launch import force_window_launch
         from .open_actions import actions_for_launch
@@ -4812,25 +4480,6 @@ class Boss:
     @ac(
         'win',
         """
-        Toggle to the tab matching the specified expression
-
-        Switches to the matching tab if another tab is current, otherwise
-        switches to the last used tab. Useful to easily switch to and back from a
-        tab using a single shortcut. Note that toggling works only between
-        tabs in the same OS window. See :ref:`search_syntax` for details
-        on the match expression. For example::
-
-            map f1 toggle_tab title:mytab
-        """,
-    )
-    def toggle_tab(self, match_expression: str) -> None:
-        tm = self.active_tab_manager_with_dispatch
-        if tm is not None:
-            tm.toggle_tab(match_expression)
-
-    @ac(
-        'win',
-        """
         Clear the bell indicators of windows
 
         Clears the visual indicators of a rung bell, such as :opt:`bell_border_color`
@@ -4865,61 +4514,6 @@ class Boss:
         for w in windows:
             w.clear_needs_attention()
         self.cancel_bell_attention_if_idle({w.os_window_id for w in windows})
-
-    @ac(
-        'win',
-        """
-        Hide or show floating windows
-
-        Hidden floating windows are not shown, but the programs running in them keep
-        running. With no argument, the focused floating window is hidden, or, if no floating
-        window has the focus, the topmost hidden floating window in the current tab is shown.
-        Otherwise, the argument is a match expression selecting floating windows, see
-        :ref:`search_syntax`. If one of them has the focus, they are all hidden. If some of
-        them are shown, but none has the focus, the last shown one is focused. Otherwise,
-        they are all shown and the last one is focused. See :ref:`floats`. For example::
-
-            # Show or hide floating windows with the user variable scratch
-            map f12 toggle_floating_window var:scratch
-
-        See :ref:`floats` for how to use the same key to also create a scratch pad
-        the first time it is pressed.
-        """,
-    )
-    def toggle_floating_window(self, match_expression: str = '') -> None:
-        def is_float(w: Window) -> bool:
-            return (tab := w.tabref()) is not None and tab.windows.float_for_window_id(w.id) is not None
-
-        def is_hidden(w: Window) -> bool:
-            return (tab := w.tabref()) is not None and (g := tab.windows.float_for_window_id(w.id)) is not None and bool(g.floating and g.floating.hidden)
-
-        if match_expression:
-            try:
-                windows = [w for w in self.match_windows(match_expression, self.window_for_dispatch or self.active_window) if is_float(w)]
-            except Exception as e:
-                self.show_error(_('Invalid match expression'), f'{match_expression}\n{e}')
-                return
-        else:
-            if (tab := self.active_tab) is None:
-                return
-            if (af := tab.windows.active_float) is not None:
-                windows = [w for w in af if w.id == af.active_window_id]
-            else:
-                hidden = [g for g in tab.windows.iter_float_groups() if g.floating is not None and g.floating.hidden]
-                windows = [w for w in hidden[-1] if w.id == hidden[-1].active_window_id] if hidden else []
-        if not windows:
-            return
-        shown = [w for w in windows if not is_hidden(w)]
-        if match_expression and shown and self.active_window not in shown:
-            # Shown, but not focused, for example, an OS window float after switching tabs, so focus it first
-            self.set_active_window(shown[-1], switch_os_window_if_needed=True)
-            return
-        hide = bool(shown)
-        for w in windows:
-            if (tab := w.tabref()) is not None:
-                tab.set_float_hidden(w, hide)
-        if not hide:
-            self.set_active_window(windows[-1], switch_os_window_if_needed=True)
 
     def cancel_bell_attention_if_idle(self, os_window_ids: Iterable[int]) -> None:
         """Cancel the system attention request of the specified OS windows, if none of their windows need attention"""

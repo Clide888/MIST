@@ -4,6 +4,7 @@
 #include "to-c.h"
 
 
+
 static void
 convert_from_python_font_size(PyObject *val, Options *opts) {
     opts->font_size = PyFloat_AsDouble(val);
@@ -1032,6 +1033,32 @@ convert_from_opts_resize_in_steps(PyObject *py_opts, Options *opts) {
 }
 
 static void
+convert_from_python_fluid_resize(PyObject *val, Options *opts) {
+    opts->fluid_resize = PyObject_IsTrue(val);
+}
+
+static void
+convert_from_opts_fluid_resize(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "fluid_resize");
+    if (ret == NULL) return;
+    convert_from_python_fluid_resize(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_fluid_resize_smoothing(PyObject *val, Options *opts) {
+    opts->fluid_resize_smoothing = PyFloat_AsFloat(val);
+}
+
+static void
+convert_from_opts_fluid_resize_smoothing(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "fluid_resize_smoothing");
+    if (ret == NULL) return;
+    convert_from_python_fluid_resize_smoothing(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
 convert_from_python_confirm_quit_on_logout(PyObject *val, Options *opts) {
     opts->confirm_quit_on_logout = PyObject_IsTrue(val);
 }
@@ -1749,6 +1776,10 @@ convert_opts_from_python_opts(PyObject *py_opts, Options *opts) {
     convert_from_opts_resize_debounce_time(py_opts, opts);
     if (PyErr_Occurred()) return false;
     convert_from_opts_resize_in_steps(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_fluid_resize(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_fluid_resize_smoothing(py_opts, opts);
     if (PyErr_Occurred()) return false;
     convert_from_opts_confirm_quit_on_logout(py_opts, opts);
     if (PyErr_Occurred()) return false;

@@ -107,19 +107,13 @@ class InvalidMods(ValueError):
 # Actions {{{
 @func_with_args(
     'pass_selection_to_program',
-    'new_window',
-    'new_tab',
     'new_os_window',
-    'new_window_with_cwd',
-    'new_tab_with_cwd',
     'new_os_window_with_cwd',
     'launch',
     'mouse_handle_click',
     'show_error',
-    'goto_session',
     'save_as_session',
     'close_session',
-    'set_session',
     'command_palette',
 )
 def shlex_parse(func: str, rest: str) -> FuncArgsType:
@@ -187,22 +181,8 @@ def open_url_parse(func: str, rest: str) -> FuncArgsType:
     return func, (url,)
 
 
-@func_with_args('goto_tab')
-def goto_tab_parse(func: str, rest: str) -> FuncArgsType:
-    n = int(rest)
-    if n < 0:
-        n += 1  # goto_tab subtracts 1 from its argument, this maps both zero and -1 to previous tab for backwards compat.
-    return func, (n,)
 
 
-@func_with_args('detach_window')
-def detach_window_parse(func: str, rest: str) -> FuncArgsType:
-    if rest.startswith('-'):
-        return shlex_parse(func, rest)
-    if rest not in ('new', 'new-tab', 'new-tab-left', 'new-tab-right', 'ask', 'tab-prev', 'tab-left', 'tab-right'):
-        log_error(f'Ignoring invalid detach_window argument: {rest}')
-        rest = 'new'
-    return func, (rest,)
 
 
 @func_with_args('close_window_with_confirmation')
@@ -211,24 +191,13 @@ def close_window_with_confirmation(func: str, rest: str) -> FuncArgsType:
     return func, (ignore_shell,)
 
 
-@func_with_args('detach_tab')
-def detach_tab_parse(func: str, rest: str) -> FuncArgsType:
-    if rest not in ('new', 'ask'):
-        log_error(f'Ignoring invalid detach_tab argument: {rest}')
-        rest = 'new'
-    return func, (rest,)
 
 
 @func_with_args(
     'set_background_opacity',
-    'goto_layout',
-    'toggle_layout',
-    'toggle_tab',
     'clear_bell_indicators',
-    'toggle_floating_window',
     'kitty_shell',
     'show_kitty_doc',
-    'set_tab_title',
     'push_keyboard_mode',
     'dump_lines_with_attrs',
     'set_window_title',
@@ -337,17 +306,8 @@ def paste_parse(func: str, rest: str) -> FuncArgsType:
     return func, [text]
 
 
-@func_with_args('neighboring_window')
-def neighboring_window(func: str, rest: str) -> FuncArgsType:
-    rest = rest.lower()
-    rest = {'up': 'top', 'down': 'bottom'}.get(rest, rest)
-    if rest not in ('left', 'right', 'top', 'bottom'):
-        log_error(f'Invalid neighbor specification: {rest}')
-        rest = 'right'
-    return func, [rest]
 
 
-@func_with_args('resize_window')
 def resize_window(func: str, rest: str) -> FuncArgsType:
     vals = rest.strip().split(maxsplit=1)
     if len(vals) > 2:
@@ -368,18 +328,6 @@ def resize_window(func: str, rest: str) -> FuncArgsType:
     return func, args
 
 
-@func_with_args('move_window')
-def move_window(func: str, rest: str) -> FuncArgsType:
-    rest = rest.lower()
-    rest = {'up': 'top', 'down': 'bottom'}.get(rest, rest)
-    prest: int | str = rest
-    try:
-        prest = int(prest)
-    except Exception:
-        if prest not in ('left', 'right', 'top', 'bottom'):
-            log_error(f'Invalid move_window specification: {rest}')
-            prest = 0
-    return func, [prest]
 
 
 @func_with_args('pipe')
@@ -415,7 +363,7 @@ def remote_control_script(func: str, rest: str) -> FuncArgsType:
     return func, args
 
 
-@func_with_args('nth_os_window', 'nth_window', 'visual_window_select_action_trigger', 'next_layout')
+@func_with_args('nth_os_window', 'visual_window_select_action_trigger')
 def single_integer_arg(func: str, rest: str) -> FuncArgsType:
     try:
         num = int(rest)
@@ -469,12 +417,6 @@ def disable_ligatures_in(func: str, rest: str) -> FuncArgsType:
     return func, [where, strategy]
 
 
-@func_with_args('layout_action')
-def layout_action(func: str, rest: str) -> FuncArgsType:
-    parts = rest.split(maxsplit=1)
-    if not parts:
-        raise ValueError('layout_action must have at least one argument')
-    return func, [parts[0], tuple(parts[1:])]
 
 
 def parse_marker_spec(ftype: str, parts: Sequence[str]) -> tuple[str, str | tuple[tuple[int, str], ...], int]:

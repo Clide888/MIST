@@ -1026,6 +1026,12 @@ class Parser:
         for k, v in filter_notification(val, ans["filter_notification"]):
             ans["filter_notification"][k] = v
 
+    def fluid_resize(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['fluid_resize'] = to_bool(val)
+
+    def fluid_resize_smoothing(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['fluid_resize_smoothing'] = positive_float(val)
+
     def focus_follows_mouse(self, val: str, ans: dict[str, typing.Any]) -> None:
         val = val.lower()
         if val not in self.choices_for_focus_follows_mouse:

@@ -27,7 +27,6 @@ from kitty.fast_data_types import (
     GLFW_LAYER_SHELL_OVERLAY,
     GLFW_LAYER_SHELL_PANEL,
     GLFW_LAYER_SHELL_TOP,
-    current_focused_os_window_id,
     get_options,
     layer_shell_config_for_os_window,
     set_layer_shell_config,
@@ -181,13 +180,14 @@ def window_for_command(cmd: list[str], environ: Mapping[str, str], launch_type: 
 
 
 def run_in_existing_panel(boss: BossType, cmd: list[str], environ: Mapping[str, str], cwd: str) -> None:
-    tm = boss.os_window_map.get(current_focused_os_window_id()) or next(iter(boss.os_window_map.values()))
-    tab = tm.active_tab
-    if args.if_running == 'new-window' and tab is not None:
-        tab.new_special_window(window_for_command(cmd, environ, 'window', cwd))
-    else:
-        tm.new_tab(window_for_command(cmd, environ, 'tab', cwd))
-    boss.focus_os_window(tm.os_window_id)
+    # Aera: one terminal session per application window. A command requested
+    # for an already running panel cannot be added to it, so a new panel
+    # window is created to host it instead.
+    lsc = layer_shell_config(args)
+    os_window_id = boss.add_os_panel(lsc, args.cls, args.name)
+    tm = boss.os_window_map[os_window_id]
+    tm.new_tab(window_for_command(cmd, environ, 'os-window', cwd))
+    boss.focus_os_window(os_window_id)
 
 
 def handle_single_instance_command(

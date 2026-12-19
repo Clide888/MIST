@@ -781,13 +781,9 @@ def tab_for_window(boss: Boss, opts: LaunchCLIOptions, target_tab: Tab | None, n
         return tab
 
     if opts.type == 'tab':
-        tm = boss.active_tab_manager
-        if next_to is not None and (tab := next_to.tabref()) is not None and (qtm := tab.tab_manager_ref()) is not None:
-            tm = qtm
-        if target_tab is not None:
-            tm = target_tab.tab_manager_ref() or tm
-        tab = create_tab(tm)
-    elif opts.type in ('os-window', 'os-panel'):
+        # Aera: tabs do not exist, a tab launch opens a new application window
+        return create_tab()
+    if opts.type in ('os-window', 'os-panel'):
         tab = create_tab()
     else:
         if target_tab is not None:
@@ -797,6 +793,11 @@ def tab_for_window(boss: Boss, opts: LaunchCLIOptions, target_tab: Tab | None, n
             if next_to is not None and (qtab := next_to.tabref()) is not None:
                 tab = qtab
             tab = tab or create_tab()
+        if opts.type == 'window' and tab is not None and tab.windows:
+            # Aera: there is only ever one terminal session per application
+            # window, so launching a plain window when the current one is
+            # already occupied opens a new application window instead
+            tab = create_tab()
     return tab
 
 

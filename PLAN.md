@@ -1,0 +1,384 @@
+# Aera Terminal — Technical Implementation Plan
+
+A heavily streamlined fork of Kitty 0.51.1 focused on minimalism, visual polish,
+smooth animations, and fluid adaptive rendering.
+
+Source tree: `kitty/` (extracted from `kitty-master.zip`). Build and debug from
+inside `kitty/` as with upstream (`make` / `make debug`).
+
+---
+
+## 1. Architecture survey (findings)
+
+### 1.1 Subsystem map
+
+| Subsystem | Location | Verdict |
+|---|---|---|
+| Terminal core (VT parser, screen buffers, rewrap, history, cursor) | `kitty/kitty/vt-parser.c`, `screen.c`, `line-buf.c`, `history.c`, `resize.c`, `cursor.c`, `char-props.c`, `bidi.c` | **Keep untouched** |
+| PTY I/O + render scheduling + live-resize debounce | `kitty/kitty/child-monitor.c`, `child.c` | **Keep** (small fluid-resize hooks) |
+| Window/OS state (OSWindow → Tab → Window) | `kitty/kitty/state.c`, `state.h` | **Keep structure, enforce single-window invariant** |
+| GPU rendering | `kitty/kitty/shaders.c` (4.6k lines), `kitty/kitty/shaders/*.slang` | **Keep + extend** (animations, fluid scale) |
+| Animation easings (CSS-like) | `kitty/kitty/animation.c/.h` | **Reuse** |
+| Cursor trail renderer | `kitty/kitty/cursor_trail.c` | **Reuse/extend** for cursor motion ghosts |
+| Custom shader pipelines (CRT, bloom, shake, grain…) | `kitty/kitty/shaders/custom/*`, `custom_shaders` option | **Keep** (built-in visual effects) |
+| Tab management (Python) | `tabs.py` (3353), `tab_bar.py` (1435), `window_list.py` (1212), `borders.py` (234), `layout/*` package | **Remove user-facing surface; prune dead code** |
+| Window management (Python) | `boss.py` (4977), `window.py`, `launch.py`, `session.py` | **Simplify to one window per OS window** |
+| Remote-control commands for tabs/splits/layouts | `kitty/kitty/rc/{close_tab,detach_tab,focus_tab,goto_layout,new_window,resize_window*,set_enabled_layouts,set_tab_*}.py` | **Remove** |
+| Configuration | `kitty/kitty/options/definition.py` (options), build regenerates `options/to-c-generated.h` via `gen-config.py` | **Prune + extend** |
+| Title bar / floating / docks | `window_title_bar.py`, floating & dock code in `tabs.py` | **Remove floating/docks; title bar decided below** |
+
+### 1.2 Data flow (rendering)
+
+```
+PTY bytes → vt-parser.c → Screen (line buffers, dirty flags)
+   → [render tick] cell_prepare_to_render() (shaders.c)
+       → screen_update_cell_data() writes CellGPUData (8 B/cell: sprite_idx + style_and_mark)
+         into a mapped instanced-VAO buffer (only when screen dirty/resized/scrolled)
+   → draw_cells(): per window: save_viewport(geometry rect) → CELL_PROGRAM
+       vertex_main (cell.slang) ← compute_background (background.slang):
+         cell position = f(instance_id, crd.columns, crd.lines) spanning current viewport
+       → cells composited into shared layers texture (or direct to backbuffer)
+   → border/padding/frame passes, blit or custom end-shader pipeline → swap
+```
+
+Key facts:
+- Cells are **GPU instances**; positions derive purely from `crd.columns/lines`
+  and the current viewport ⇒ visual scaling = viewport/transform change, no
+  screen-buffer involvement.
+- Cell GPU data is rebuilt **only when dirty** ⇒ per-cell animation timestamps
+  must live in a parallel buffer stamped during that rebuild (diff vs shadow
+  copy), and time must be a uniform evaluated per frame in the shader.
+- `CellRenderData` uniform block is mirrored by a hand-written C struct
+  (`GPUCellRenderData` in `cell_update_uniform_block`) with a size assert —
+  any new uniform field must be added to **both** sides (and std140 layout respected).
+
+### 1.3 Data flow (resize)
+
+```
+GLFW framebuffer_size_callback (glfw.c)
+   → OSWindow.live_resize {width,height,last_resize_event_at,...}, has_pending_resizes
+   → process_pending_resizes (child-monitor.c): debounce resize_debounce_time ("0.1 0.5")
+   → update_os_window_viewport → call_boss(on_window_resize)
+   → Boss.on_window_resize (boss.py) → TabManager.resize() → Tab.relayout()
+       → layout computes WindowGeometry → Window.set_geometry()
+           → screen.resize(lines, cols)   [grid rewrap, resize.c]
+           → resize_pty() → SIGWINCH to child (accurate notifications)
+   → render: during live_resize viewport = new framebuffer size while geometry
+     rect is still old; "N by M cells" overlay drawn after 1 s (draw_resizing_text)
+```
+
+Current visual behavior during resize: stale grid anchored in old geometry,
+empty region beyond, then an **abrupt snap** when the debounce applies the new
+grid. This is what fluid adaptive rendering replaces.
+
+### 1.4 Existing visual features (already in 0.51.1 — reuse, don't rebuild)
+
+background_opacity, dynamic_background_opacity, background_blur (Wayland/macOS),
+window_border_width/radius, border colors, window_padding, background images
+(window logos + bg image), custom shader pipelines (CRT, bloom, cursor trails,
+screen shake, dim-inactive…), cursor_trail options, text contrast/gamma,
+inactive_text_alpha, dim_opacity, animation.c easings.
+
+---
+
+## 2. Strategy decisions
+
+- **D1 — Terminal core stays byte-identical.** All removals target the
+  management/UI layer; PTY, VT parsing, scrollback, selection, clipboard,
+  graphics protocol, shell integration are preserved.
+- **D2 — Single-window invariant instead of surgical de-Tab-ing.** The C state
+  model (OSWindow→Tab→Window) is referenced by state.c, child-monitor.c,
+  shaders.c and Python in hundreds of places. Phase 1 enforces *exactly one tab,
+  one window, no tab bar, no borders, no layouts* per OS window and removes the
+  entire user-facing surface (actions, keybindings, RC commands, options,
+  session multi-window). Internal `Tab` becomes a thin container (documented);
+  dead Python modules (`tab_bar.py`, `layout/*` …) are deleted once unreferenced.
+  This achieves "one terminal session per application window" with minimal
+  breakage risk. Full structural rename is a later, optional cleanup.
+- **D3 — Fluid scaling is a render-layer transform.** The committed grid
+  (rows/cols) remains the single source of truth for the PTY. During live
+  resize the grid is rendered scaled (uniform factor, centered) with smoothing;
+  the grid reflows only at the debounce point — where SIGWINCH fires exactly as
+  today. Visual continuity across the reflow: before it the scaled grid covers
+  ≈ the window; after it the new grid at scale≈1 covers ≈ the window, so only
+  text re-wrap jumps (inherent). Compatibility mode keeps today's behavior.
+- **D4 — Animations never touch the output pipeline.** Cell content is written
+  to the screen buffer immediately; only the draw layer consults timestamps.
+  All animation state is GPU-side (uniform `now` + per-cell birth buffer),
+  uploaded only when content changes, and fully disableable via options (shader
+  branch eliminated by specialization constant ⇒ zero cost when off).
+- **D5 — Phased, compile-safe delivery.** Each phase leaves a coherent tree.
+  Python is compiled at runtime (user debugs), C/shader changes are kept small
+  and mechanically verifiable. The user compiles; we do not.
+
+---
+
+## 3. Phases
+
+### Phase 0 — Repository & plan ✅ (this document)
+Extract source, map subsystems, record decisions.
+
+### Phase 1 — Single terminal per application window (remove window management)
+
+Enforcement core:
+1. `boss.py`: `add_os_window` / `startup_first_child` always create exactly one
+   `Tab` with one `Window`; all multi-window entry points (`new_tab`,
+   `new_window`, `goto_layout`, drag/drop tab detach, etc.) removed or made
+   unreachable.
+2. `tabs.py`: `TabManager` short-circuited — single tab, tab bar permanently
+   hidden, layout = single-window geometry (full content area minus padding /
+   title bar), borders never drawn.
+3. `window_list.py` / `borders.py` / floating & docks: remove usage; delete
+   floating-window & dock features.
+
+Surface removal (user-facing):
+4. Actions & keybindings: remove `goto_tab`, `new_tab`, `next_tab`,
+   `previous_tab`, `select_tab`, `close_tab`, `new_window` (splits),
+   `goto_layout`, `toggle_layout`, `neighboring_window`, `resize_window*`,
+   `move_window*`, `merge_windows*`, `detach_window`, tab-bar toggles … from
+   `@ac`-decorated methods, `options/definition.py` (`map` action
+   documentation + `action` choices) and default keybindings.
+5. RC commands: delete `rc/close_tab.py`, `detach_tab.py`, `focus_tab.py`,
+   `goto_layout.py`, `last_used_layout.py`, `new_window.py`, `resize_window.py`,
+   `resize_window_edge.py`, `set_enabled_layouts.py`, `set_tab_color.py`,
+   `set_tab_title.py`, `select_window.py` (split-oriented) and their registry
+   entries.
+6. Options: remove all `tab_bar_*`, `tab_title_*`, layout, split, border-of-
+   sibling-window, `enabled_layouts`, `window_margin_width` (multi-window
+   margin) options **and every C reference** to them (state.c/shaders.c draw
+   paths for tab bar become unreferenced — keep C code compiling by removing
+   option reads, not by deleting render infrastructure yet).
+7. Sessions (`session.py`) & `launch.py`: single-window startup only.
+8. Delete dead Python modules once unreferenced: `tab_bar.py`,
+   `layout/` package, `borders.py`; strip `window_list.py` to what focus
+   bookkeeping still needs.
+
+Compatibility risks: RC protocol clients (`kitty @ ls` schema), kittens that
+launch windows (`resize_window` kitten), `allow_remote_control` prompts keyed
+to tab actions, config files referencing removed actions must produce clear
+parse errors (they will — unknown action names are rejected at config load).
+
+### Phase 2 — Fluid adaptive rendering
+
+Options (new):
+- `fluid_resize` (bool, default: yes) — master switch; `no` = compatibility mode.
+- `fluid_resize_settle_time` (float s, default ≈ debounce) — reuse
+  `resize_debounce_time` for grid commit; no new option unless needed.
+- `fluid_resize_smoothing` (float ms, default ≈ 80–120) — exponential smoothing
+  time constant for the visual scale.
+
+C changes:
+1. `state.h` `OSWindow`: add `fluid_scale` (current) + `fluid_scale_target`
+   (float), and flags for animation ticking.
+2. Scale computation (per frame, render layer only):
+   `s_target = min(viewport_w / grid_px_w, viewport_h / grid_px_h)` where
+   `grid_px = columns·cell_w × lines·cell_h`; smooth:
+   `s += (s_target − s)·(1 − exp(−dt/τ))`.
+3. Apply the scale in the render path:
+   - `draw_cells()` sets the cell viewport to the **scaled, centered rect**
+     within the content area (GPU viewport = `save_viewport(...)` — no shader
+     change needed for the basic version), and
+   - the region between the scaled grid and the content edge is painted like
+     compensatory padding (padding shader already paints strips with the
+     background color/image/blur; generalize `size_mismatch_padding` to
+     arbitrary px during fluid mode).
+   - Fallback for exact correctness: if viewport-only scaling proves awkward
+     with layers/blit, inject `crd.render_scale/offset` into
+     `CellRenderData` + `compute_background()` (both sides of the mirrored
+     struct!) and scale in NDC instead.
+4. Grid commit stays exactly where it is today
+   (`process_pending_resizes` → `update_os_window_viewport` → `set_geometry` →
+   `screen.resize` + SIGWINCH) ⇒ accurate terminal resize notifications in both
+   modes.
+5. Idle cost: scale is a viewport constant; no extra draws. When scale is
+   exactly 1.0 (steady state) all fluid code paths are no-ops.
+6. During live resize also drop the "N by M cells" overlay in fluid mode
+   (content itself shows the scale) — keep in compatibility mode.
+
+Edge cases: DPI change, font-size change (cell size changes ⇒ grid commit
+immediately, scale animates to 1), window smaller than one cell (min size),
+Wayland/Mac live-resize begin/end notifications, maximized/tiling WMs
+(instant size jumps are smoothed by τ), title bar (scales the content rect
+only), background image/blur/margins cover the full window as today.
+
+### Phase 3 — Smooth typing animations (render layer only)
+
+Options (new):
+- `typing_animation` (bool, default: yes — or no? default **yes** per project
+  goals; disable anytime), `typing_animation_duration` (ms, default ~120),
+  `typing_animation_intensity` (0–1: rise offset & fade curve), optional
+  `typing_animation_style` (fade / fade+rise).
+- `cursor_motion_fade` (bool + duration): ghost of the previous cursor
+  position fading out on movement (reuses `cursor_trail.c` machinery, which
+  already draws arbitrary-position quads); existing `cursor_trail_*` options
+  remain for longer trails.
+
+C/shader changes:
+1. Parallel **birth buffer** per window VAO (u32 ms-since-start, one per cell +
+   strip cells), allocated with the cell buffer; during
+   `screen_update_cell_data` wrap: after writing new `CellGPUData`, diff
+   against a RAM shadow copy; stamp `birth[i] = now` on change. On scroll,
+   shift the birth buffer in lockstep with the content so only genuine edits
+   re-stamp. (Allocated once per size change — no per-frame allocations.)
+2. New instanced attribute `cell_birth` (GPU_ATTRIB_U32), uploaded in the same
+   mapped-buffer pass as cell data; VAO attribute configured next to
+   `cell_input`.
+3. `cell.slang` vertex stage: `age = now − birth` (u32 modular); while
+   `age < duration`: multiply foreground/decoration alpha by ease-out curve,
+   optionally offset vertex y by `intensity·cell_h·(1−t)` (clamped, NDC).
+   Background stays solid ⇒ no backdrop flicker; cursor cell excluded from fade
+   so input position is always crisp. Guarded by specialization constant
+   `TYPING_ANIM` ⇒ compiled out when option is off.
+4. `CellRenderData` gets `float anim_now; uint anim_duration; …` — mirrored in
+   the C struct with the existing size assert (std140 padding!).
+5. Ticking: while any birth stamp is within `duration`, request frames (kitty
+   already ticks for animations; hook the same path). Idle ⇒ zero redraws.
+
+Cursor smooth movement (v1): previous-position ghost via trail machinery +
+existing cursor blink/shape animation. True position lerping (cursor quad
+interpolated between cells) deferred to v2 — it needs a dedicated overlay pass
+because instanced cell quads clip at cell boundaries.
+
+### Phase 4 — Visual customization surface
+
+- Audit every requested item against §1.4; expose only the useful subset with
+  Aera-branded, documented options: transparency, blur, border radius/colors
+  (gradients: border.slang supports per-side colors — add gradient option only
+  if cheap), cursor appearance (shape/blink/trail — exists), font
+  family/weight/size, line spacing (`modify_font cell_height` exists),
+  letter-spacing (investigate `modify_font`; stretch goal), color schemes
+  (`color_themes` kitten exists — keep `colors.py`/theme loading), background
+  images (exists), custom shaders (exists) + ship Aera presets: `film-grain`,
+  `crt` (exists), subtle vignette.
+- New options live in one docs section `Aera`; deprecated/removed options
+  produce friendly config-load errors.
+
+### Phase 5 — Performance pass & dead-code sweep
+
+- Verify: no per-frame heap allocations on the render path (birth/shadow
+  buffers realloc only on resize); glyph/sprite caches untouched; animations
+  tick only while active; fluid paths no-op at steady state; idle CPU ≈ 0.
+- Delete unreferenced C paths exposed by Phase 1 (tab-bar draw data,
+  border_rects) **only after** Python surface removal has been debugged —
+  keep each deletion in its own commit for bisectability.
+- Docs: README, options docs, screenshots.
+
+---
+
+## 4. Compatibility risk register
+
+| Risk | Mitigation |
+|---|---|
+| Removed `OPT(x)` still read in C ⇒ compile error after regen | Grep every removed option in `*.c/*.h`; remove reads in the same change |
+| RC clients expect tab fields in `kitty @ ls` | Keep response schema shape (single tab/window) rather than redesigning protocol |
+| Configs/kittens calling removed actions fail at load | Intended: clear "unknown action" error; document migration in README |
+| `CellRenderData` C-mirror mismatch silently corrupts colors | Extend both sides together; keep static size assert; std140 float/uint packing rules |
+| Fluid mode distorts cell aspect / misplaces borders | Uniform scale only; borders/margins/title bar stay in framebuffer px; grid rect recomputed from same geometry path |
+| SIGWINCH timing changes break full-screen TUIs | Grid commit point unchanged (debounce); fluid mode only alters pixels, never the commit schedule |
+| Animation diff misfires on scrollback/selection/graphics | Shift birth buffer on scroll; selections mark cells (acceptable fade); graphics layers untouched (no fade for images) |
+| Shader (`slang`) build errors | Keep shader edits minimal & mechanical; `make` compiles shaders early — user reports errors, we fix |
+
+## 5. Testing protocol (per phase)
+
+We cannot compile here; the user builds (`make debug` recommended). Per phase:
+1. Build → fix reported errors.
+2. Smoke checklist: startup, echo/typing, `htop`, `vim`, resize drag (both
+   modes), fullscreen, multi-window (two OS windows), shell integration,
+   scrollback, selection, OSC 52, image protocol (`icat`), remote control
+   (`kitty @ ls`), config reload.
+3. FPS/idle checks with `kitty --debug-rendering`.
+
+## 6. Phase 1 status (window-management removal) — 2026-12-19
+
+Completed this phase (all edits verified: tree-sitter 0 errors on every
+changed file; full-tree diff vs pristine zip shows changes ONLY in the
+files below; C/H/shaders byte-identical):
+
+- **Deleted** 13 RC command files (`kitty/kitty/rc/`): close_tab,
+  detach_tab, focus_tab, goto_layout, last_used_layout, new_window,
+  resize_window, resize_window_edge, select_window, set_enabled_layouts,
+  set_tab_color, set_tab_title, detach_window — `all_command_names()`
+  scans the directory, so they auto-unregister.
+- **Deleted** `kittens/resize_window/` (directory scan auto-unregisters;
+  `cli_stub.py` generate_stub import block removed).
+- **boss.py**: 23 methods + 2 `@ac` stripped; `pipe()` and `kitty_shell`
+  'tab'/'window' destinations now open a new OS window; overlay kept.
+- **tabs.py**: 29 methods stripped (last `@ac` on `reset_window_sizes`
+  removed — no default binding exists); tab bar force-hidden
+  (`tab_bar_hidden = True` in `__init__` and `apply_options`);
+  `TabManager.new_tab` returns the existing tab (one tab per OS window);
+  `add_tabs_from_session` truncates to 1 tab / 1 window;
+  **new `Tab.new_window` guard**: a plain terminal launch into an occupied
+  tab opens a new OS window (overlays/docks/floats bypass it).
+- **launch.py**: `tab_for_window` — `type='tab'` → new tab (new OS
+  window); plain `type='window'` into an occupied tab → new OS window.
+- **options/definition.py**: 45 default keybindings for removed actions
+  deleted (pure −225 lines, AST-validated).
+- **options/utils.py**: 6 shlex parsers, 6 layout/window parsers, 5
+  simple parsers dropped; `resize_window` parser function KEPT
+  undecorated (session.py imports it); `single_integer_arg` reduced to
+  nth_os_window + visual_window_select_action_trigger.
+- **options/types.py REGENERATED** from definition.py (the generator
+  `gen/config.py` needs Python ≥3.12 + built C module; ran offline via a
+  temporary stubbed `fast_data_types` in /tmp — output verified: parse.py
+  byte-identical, to-c-generated.h identical except one blank line,
+  types.py = pure 74-line deletion of the removed defaults). Re-run
+  `./gen-config`-equivalent after any future definition.py change.
+- **kittens/panel/main.py**: `run_in_existing_panel` now creates a new
+  panel OS window for the requested command (one terminal per window).
+- **kittens/hints/main.py**: window/tab targets redirect to
+  `new_os_window_with_cwd`.
+- Deferred (test-only): command_palette Go tests reference removed
+  action names; tab-bar mouse handlers dead; dnd cross-tab edge case.
+
+## 7. Phase 2 status (fluid adaptive rendering) — 2026-12-19
+
+Implemented per §3 Phase 2 (viewport-only approach; the NDC/`render_scale`
+fallback was not needed). Verified: tree-sitter C parse of every edited file
+shows **zero new errors vs pristine**; Python AST OK; full-tree diff limited
+to the files below; `fluid_resize=no` reproduces today's behavior exactly.
+
+**New options** (definition.py → regenerated types.py / parse.py /
+to-c-generated.h, plus hand-written fields in the state.h `Options` struct):
+- `fluid_resize` (bool, default yes) — master switch, `no` = compatibility mode.
+- `fluid_resize_smoothing` (ms, default 100) — exponential smoothing time
+  constant; C clamps it to ≥1 ms.
+
+**state.h**
+- `Options`: `bool fluid_resize; float fluid_resize_smoothing;`
+- `OSWindow`: `struct { float scale; monotonic_t at; bool active; } fluid;`
+
+**glfw.c** — `change_live_resize_state()` resets the fluid session on every
+live-resize start/end (scale restarts from 1.0 on the first fluid draw).
+
+**shaders.c** (all gated on `fluid_live_resize()` = option on + live resize in
+progress + valid sizes; zero cost otherwise):
+- `fluid_live_resize()` helper.
+- `draw_cells()`: computes `s_target = min(target/old viewport)` per frame,
+  smooths `s` exponentially (once per frame via the shared `now`), maps every
+  draw rect (main window, title bar, tab bar, overlays) through a uniform
+  affine transform about the old center into the new window, and sets the cell
+  viewport to the transformed rect. The leftover margin is passed to
+  `draw_window_padding()` as fluid compensatory strips (main window strips
+  only when drawn single-window, so overlays are never painted over).
+  Grid/geometry/SIGWINCH untouched — commit stays at the debounce point.
+- `start_os_window_rendering()`: layers texture grown to
+  max(old viewport, resize target); layers FBO cleared + background color
+  blanked + bg image drawn at the target size, so the fluid margin shows the
+  background instead of cleared transparency.
+- `stop_os_window_rendering()`: blit src/dest cover the full target size
+  during fluid resize; the "N by M cells" overlay is skipped in fluid mode
+  (kept in compatibility mode).
+- `draw_bg_image()` / `run_custom_end_shader()`: use the target size during
+  fluid resize (layout math + UV space of the blit).
+
+**Known v1 limitations** (acceptable, render-layer only): border rects
+(`draw_borders`) are not transformed — irrelevant under Aera defaults (borders
+off for single windows); cursor trail and mouse hit-testing keep stale
+geometry during the drag; instant programmatic resizes (no live-resize events)
+still snap (grid commits immediately, as today); custom-shader persist texture
+keeps old-viewport sizing.
+
+**Build note**: `options/to-c-generated.h` regenerated with the two
+`convert_from_*` pairs — if the user runs upstream's gen-config after further
+definition.py edits, re-run the offline harness (see §6) the same way.

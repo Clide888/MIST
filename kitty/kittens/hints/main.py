@@ -338,7 +338,7 @@ def linenum_handle_result(args: list[str], data: dict[str, Any], target_window_i
     elif action == 'remote-control':
         boss.run_background_process(cmd, cwd=data['cwd'], allow_remote_control=True)
     else:
-        getattr(boss, {'window': 'new_window_with_cwd', 'tab': 'new_tab_with_cwd', 'os_window': 'new_os_window_with_cwd'}[action])(*cmd)
+        getattr(boss, {'window': 'new_os_window_with_cwd', 'tab': 'new_os_window_with_cwd', 'os_window': 'new_os_window_with_cwd'}[action])(*cmd)
 
 
 def on_mark_clicked(boss: BossType, window: WindowType, url: str, hyperlink_id: int, cwd: str) -> bool:
