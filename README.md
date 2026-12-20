@@ -136,6 +136,8 @@ option with defaults and examples, and known limitations.
 Upstream kitty documentation lives in [`kitty/docs/`](kitty/docs/) and still
 refers to kitty — it documents the inherited base functionality.
 
+## SLOP WARNING - THIS PROJECT IS FULLY AI GENERATED
+
 ## License
 
 GPLv3, like kitty. Mist is a fork of kitty by Kovid Goyal — see
