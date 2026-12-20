@@ -55,37 +55,3 @@ func TestRelocatePkgconfigEscapesSpacesInPcFiles(t *testing.T) {
 		t.Fatalf("plain (non pkg-config) relocation should not escape spaces, got:\n%s", raw)
 	}
 }
-
-func TestParseDistroArg(t *testing.T) {
-	tests := []struct {
-		args []string
-		want string
-	}{
-		{[]string{"debian"}, "debian"},
-		{[]string{"fedora"}, "fedora"},
-		{[]string{"--as", "arch"}, "arch"},
-		{[]string{"--as=fedora"}, "fedora"},
-		{[]string{}, ""},
-	}
-	for _, tc := range tests {
-		if got := parse_distro_arg(tc.args); got != tc.want {
-			t.Errorf("parse_distro_arg(%q) = %q, want %q", tc.args, got, tc.want)
-		}
-	}
-}
-
-func TestParsePackageVersion(t *testing.T) {
-	data := []byte("class Version(NamedTuple):\n\nversion: Version = Version(0, 51, 1)\n")
-	if got := parse_package_version(data); got != "0.51.1" {
-		t.Errorf("parse_package_version = %q, want %q", got, "0.51.1")
-	}
-}
-
-func TestShellQuote(t *testing.T) {
-	if got := shell_quote("/tmp/a b"); got != "'/tmp/a b'" {
-		t.Errorf("shell_quote = %q", got)
-	}
-	if got := shell_quote("/tmp/o'brien"); got != `'/tmp/o'\''brien'` {
-		t.Errorf("shell_quote apostrophe = %q", got)
-	}
-}

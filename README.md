@@ -33,31 +33,33 @@ cd kitty
 Requirements: Python ≥ 3.12, Go ≥ 1.27 (plus the usual C toolchain and
 GLFW/OpenGL development files).
 
-## Packaging
-
-Pack the build output into a native Linux package:
+## Install
 
 ```sh
 cd kitty
-./dev.sh package debian   # → dist/mist_<version>_<arch>.deb
-./dev.sh package fedora   # → dist/mist-<version>-*.rpm
-./dev.sh package arch     # → dist/mist-<version>-1-<arch>.pkg.tar.zst
+make stage             # build everything + stage an FHS tree into dist/stage
+sudo make install      # copy it to /usr/local (override: PREFIX=/usr)
 ```
 
-Each subcommand stages the build output (`setup.py linux-package`) and runs
-the distro's native packager, so the corresponding tool must be installed:
-`dpkg-deb` (Debian/Ubuntu), `rpmbuild` (Fedora: `dnf install rpm-build`), or
-`makepkg` (Arch: `pacman -S base-devel`, run as a non-root user). `--as` is
-accepted as an alias (`./dev.sh --as debian`). Packages depend only on the
-C library and conflict with `kitty` (both ship a `kitten` binary).
+`make stage` runs the full build (`setup.py linux-package`) and produces an
+FHS tree in `dist/stage`: `bin/` (`mist`, `kitten`, `kitty-slangc`),
+`lib/kitty/` (the app itself, terminfo, shaders, fonts) and `share/`
+(desktop file, icons, man pages, HTML docs). `make install` copies that
+tree to `$(PREFIX)` (default `/usr/local`); the launcher resolves
+`../lib/kitty` relative to itself, so any prefix works. Unprivileged
+installs work too: `make install PREFIX=$HOME/.local`.
 
-Packages ship the man pages and HTML docs. The first packaging run builds
-them automatically with the bundled sphinx (not the system one, whose
-interpreter would inherit `PYTHONHOME` and fail to start): if needed it
-downloads the build-dependencies bundle, installs sphinx into the bundled
-python, builds the C extension (`docs/conf.py` imports it) and runs
-`make docs` — the manual equivalent being `./dev.sh build`,
-`./dev.sh deps --for-docs` and `./dev.sh docs`.
+The first stage also builds the docs automatically with the bundled sphinx
+(the system `sphinx-build` inherits `PYTHONHOME` and fails to start when
+its python version differs): if needed it downloads the build-dependencies
+bundle, installs sphinx into the bundled python and builds the C extension
+(`docs/conf.py` imports it) — the manual equivalents being `./dev.sh build`,
+`./dev.sh deps --for-docs` and `./dev.sh docs`, which still work
+standalone. The installed launcher links against libpython 3.14 (matching
+the bundled python), which a normal system python (e.g. Fedora's) provides.
+
+`make build` is a plain development build (= `./dev.sh build`, launcher at
+`kitty/launcher/mist`).
 
 ## Configuration
 

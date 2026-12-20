@@ -20,22 +20,17 @@ cd kitty
 ./kitty/launcher/mist     # run it
 ```
 
-Package the build output for your distro (see README “Packaging” for
-tool requirements — `dpkg-deb`, `rpmbuild` or `makepkg`):
+Install it onto the system (see README “Install”):
 
 ```sh
-./dev.sh package debian   # → kitty/dist/mist_<version>_<arch>.deb
-./dev.sh package fedora   # → kitty/dist/mist-<version>-*.rpm
-./dev.sh package arch     # → kitty/dist/mist-<version>-1-<arch>.pkg.tar.zst
+make stage             # build + stage an FHS tree into kitty/dist/stage
+sudo make install      # → /usr/local (override: PREFIX=/usr)
 ```
 
-First time only, and automatically: packaging builds the man pages and
-HTML docs with the bundled sphinx (the system `sphinx-build` would inherit
-`PYTHONHOME` pointing at the bundled python and fail to start when the
-versions differ). On an unbuilt tree it downloads the dependency bundle,
-installs sphinx (`./dev.sh deps --for-docs`) and builds the C extension
-(`./dev.sh build`) before running `./dev.sh docs` — all three also work
-standalone.
+The first stage builds the docs automatically with the bundled sphinx and,
+on an unbuilt tree, downloads the dependency bundle first — the manual
+equivalents (`./dev.sh build`, `./dev.sh deps --for-docs`,
+`./dev.sh docs`) still work standalone.
 
 Create your config:
 
