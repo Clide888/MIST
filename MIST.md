@@ -29,6 +29,11 @@ tool requirements — `dpkg-deb`, `rpmbuild` or `makepkg`):
 ./dev.sh package arch     # → kitty/dist/mist-<version>-1-<arch>.pkg.tar.zst
 ```
 
+First time only: build the packaged docs with `./dev.sh deps --for-docs`
+and `./dev.sh docs` (they must come from the bundled sphinx — the system
+`sphinx-build` inherits `PYTHONHOME` pointing at the bundled python and
+fails to start when the versions differ).
+
 Create your config:
 
 ```sh

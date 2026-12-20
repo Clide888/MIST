@@ -51,6 +51,15 @@ the distro's native packager, so the corresponding tool must be installed:
 accepted as an alias (`./dev.sh --as debian`). Packages depend only on the
 C library and conflict with `kitty` (both ship a `kitten` binary).
 
+Packages ship the man pages and HTML docs, so the first packaging run needs
+the docs built once (they are built with the bundled sphinx, not the system
+one):
+
+```sh
+./dev.sh deps --for-docs    # install sphinx into the bundled python
+./dev.sh docs               # → kitty/docs/_build/{html,man}
+```
+
 ## Configuration
 
 Mist keeps its own configuration namespace, fully separate from kitty:

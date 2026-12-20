@@ -698,6 +698,32 @@ func package_arch(stage, out_dir, version string) string {
 	return move_to(matches[0], out_dir)
 }
 
+// package() builds the documentation itself with a plain `make docs` when
+// docs/_build/html is missing. That runs whatever sphinx-build is on PATH,
+// which inherits PYTHONHOME pointing at the bundled python — if the system
+// python version differs, the interpreter dies at startup with
+// "Fatal Python error: Failed to import encodings module". Build the docs
+// here first with the bundled sphinx-build (exactly like `./dev.sh docs`
+// does), so package() finds them and skips its own broken build.
+func ensure_package_docs(root string) {
+	for _, p := range []string{
+		filepath.Join("docs", "_build", "html"),
+		filepath.Join("docs", "_build", "man"),
+	} {
+		if _, err := os.Stat(p); err != nil {
+			sphinx := filepath.Join(root, "bin", "sphinx-build")
+			if _, err := os.Stat(sphinx); err != nil {
+				exit("Documentation is required to build packages but sphinx is not installed for the bundled python. Run:\n" +
+					"  ./dev.sh deps --for-docs\n" +
+					"  ./dev.sh docs\n" +
+					"then retry ./dev.sh package")
+			}
+			run_tool("make", "docs", "SPHINXBUILD="+sphinx)
+			return
+		}
+	}
+}
+
 func package_distro(args []string) {
 	if runtime.GOOS != "linux" {
 		exit("Packaging is only supported on Linux")
@@ -722,6 +748,7 @@ func package_distro(args []string) {
 	os.Setenv("SLANGC", filepath.Join(root, "bin", "slangc"))
 	prepend("PKG_CONFIG_PATH", filepath.Join(root, "lib", "pkgconfig"))
 	python := setup_to_run_python()
+	ensure_package_docs(root)
 	// Stage the build output as an FHS tree under dist/stage
 	stage := filepath.Join("dist", "stage")
 	if err := os.RemoveAll(stage); err != nil {
