@@ -369,6 +369,7 @@ option_names = (
     'enable_audio_bell',
     'enabled_layouts',
     'env',
+    'excluded_processes',
     'exe_search_path',
     'file_transfer_confirmation_bypass',
     'filter_notification',
@@ -606,6 +607,7 @@ class Options:
     editor: str = '.'
     enable_audio_bell: bool = True
     enabled_layouts: list[str] = ['fat', 'grid', 'horizontal', 'splits', 'stack', 'tall', 'vertical']
+    excluded_processes: tuple[str, ...] = ()
     file_transfer_confirmation_bypass: str = ''
     fluid_resize: bool = True
     fluid_resize_smoothing: float = 100.0

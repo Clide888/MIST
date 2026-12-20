@@ -468,3 +468,102 @@ Implementation written and statically verified; awaits user build + smoke.
   unchanged when enabled; both off → zero trail work.
 - Idle with animations on ≈ 0 CPU; `kitty --debug-rendering` steady fps with
   fades active.
+
+## 9. Process-aware visual effects exclusion status — 2026-12-19
+
+Implementation written and statically verified; awaits user build + runtime
+smoke (spec scenarios 1–8).
+
+### What shipped
+- New config group **Aera Effects** with one option:
+  `excluded_processes` (default empty). Parsed by `to_process_names()`
+  (shlex + comma splitting: `htop, btop vim` or `"Google Chrome"`). Empty
+  default ⇒ zero behavior change and zero extra work. No ctype ⇒ no C
+  Options field, no to-c conversion (verified: to-c-generated.h unchanged).
+- **Detection (Python, event-driven)**: `Window.refresh_effects_exclusion()`
+  reuses the existing PTY infrastructure — `Child.get_pid_for_cwd()` does
+  `tcgetpgrp()` on the session's own PTY master fd and resolves the
+  foreground process group through the shared `process_data_cache`
+  (the same cache the window-title template uses), picking the newest pid in
+  the group (kitty's own heuristic for scripts that run an app from a shell).
+  `Child.cmdline_of_pid()` then reads only that one process's `/proc` entry;
+  the basename of argv[0] (or the full argv[0]) is matched against the list.
+  Strictly read-only: no signals, no ptrace, no writes.
+- **Refresh triggers**: (a) `Window.focus_changed(True)` — immediate on any
+  focus/activation path; (b) a Boss main-loop timer every 0.5 s that walks
+  all windows inside one `process_data_cache.start_caching()` batch, so at
+  most one full process-group scan happens per second, shared across
+  windows. With an empty list the timer is a pure attribute-check no-op.
+- **State**: a single `Screen.effects_excluded` bool (C), set via the new
+  `Screen.set_effects_excluded()` method. The setter zeroes `ta.anim_until`
+  on activation so typing-animation ticks stop immediately; the uniform gate
+  drops `anim_duration` to 0 on the next frame so mid-fade cells snap back to
+  full opacity. Renderer code only ever reads the flag — no syscalls on the
+  render path.
+- **Suppression gates** (state-driven, each an extra `&&` on an existing
+  condition):
+  - typing animation: birth-stamp condition in `update_cell_data` +
+    `anim_duration`/`anim_intensity` in `cell_update_uniform_block`;
+  - cursor trail + cursor motion fade: needs_layers gate, per-window update
+    gate (child-monitor.c), custom end-shader uniform feed and
+    `draw_cursor_trail_if_needed` (shaders.c);
+  - fluid resize smoothing: exponential-smoothing step snaps the scale to
+    the target instead of interpolating (`effects_excluded_for_os_window()`).
+  - Not suppressed (by design): text/glyph rendering, output pipeline, input,
+    grid resize notifications, scrollback, selection, cursor blink,
+    app-defined smooth-scroll regions (program state, private escape
+    protocol — not an output-driven animation).
+
+### Files modified (11)
+`options/definition.py` (group+option), `options/utils.py`
+(to_process_names), `options/types.py` + `options/parse.py` (regenerated:
+diff vs previous output = only the new option; types.py field lines applied
+by hand because the offline generator's stubbed SingleKey produces different
+reprs in unrelated keybinding defaults — parse.py/to-c copied from
+generator output directly), `screen.h` (flag), `screen.c` (setter + MND),
+`fast_data_types.pyi` (stub), `window.py` (detection + focus hook),
+`boss.py` (0.5 s timer), `shaders.c` (helper + 5 gates),
+`child-monitor.c` (2 gates).
+
+### Verification performed (no compilation, per directive)
+- tree-sitter-c vs HEAD (353ea4a) on all 4 edited C files: **0 new errors**
+  (shaders.c baseline=20 edited=20 — the 2 known macro-boundary artifacts
+  unchanged).
+- Python AST: OK on definition/utils/types/parse/window/pyi; boss.py cannot
+  be parsed by the sandbox's 3.11 (pre-existing PEP695) — my added method
+  extracted and parsed standalone: OK; git diff reviewed line by line.
+- Options regeneration: offline harness (rebuilt /tmp/genwork with Python
+  3.11 patches + fast_data_types stub) — parse.py diff = only
+  `to_process_names` import + `excluded_processes` parser; to-c diff empty;
+  types.py diff = only the two new lines (applied by hand).
+- Config parse smoke (in the sandbox): `htop, btop vim` →
+  `('htop', 'btop', 'vim')`; empty → `()`; quoted names work; defaults `()`.
+- NOT tested: anything at runtime — requires the user's build (see §5).
+
+### User smoke list (spec scenarios 1–8)
+1. `excluded_processes = htop` + launch htop → typing fade/trail off there.
+2. Launch a non-excluded app → all animations still work.
+3. Launch an excluded app via a shell (`vim` typed at the prompt) → detected
+   (not the shell's name) → suppressed.
+4. Exit it back to the shell → within ≤0.5 s effects return.
+5. Switch between excluded/non-excluded windows → immediate on focus.
+6. Two OS windows with different foreground apps → independent flags.
+7. Rapidly updating TUI (htop/btop) → no fade storm, steady FPS
+   (`kitty --debug-rendering`), idle CPU with an excluded app ≈ unchanged.
+8. Input/output latency unchanged everywhere (echo, vim editing, resize).
+
+### Known limitations
+- Detection latency up to 0.5 s for changes without a focus event or output
+  (focus changes are immediate).
+- Matching is exact, case-sensitive, against basename(argv[0]) (or a full
+  path as given): `python -m htop` matches `python`, not `htop`.
+- Foreground group heuristic = newest pid in the foreground process group
+  (kitty's existing `get_pid_for_cwd()` choice) — exotic shell-script setups
+  may resolve to a helper process.
+- Cursor blink, app-defined smooth-scroll regions, and (future) non-motion
+  effects (blur/grain) are not suppressed by this flag yet; the flag is the
+  designated hook for per-effect exclusion lists later (spec §5).
+- Offline options regeneration requires the /tmp/genwork harness (Python
+  3.11 sandbox); its stubbed SingleKey makes the generated types.py
+  keybinding-default section unusable — take parse.py/to-c from the
+  generator and hand-apply only new option lines to types.py.

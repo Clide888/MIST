@@ -11876,6 +11876,22 @@ test_ch_and_idx(PyObject *self UNUSED, PyObject *val) {
     return Py_BuildValue("kkk", is_idx, idx, ca);
 }
 
+// Aera: called from Python when the foreground process of this session enters
+// or leaves the excluded_processes option. Detection lives entirely on the
+// Python side (see window.py); the renderer only reads the flag.
+static PyObject *
+set_effects_excluded(Screen *self, PyObject *val) {
+    int excl = PyObject_IsTrue(val);
+    if (excl < 0) return NULL;
+    if (excl && !self->effects_excluded) {
+        // Stop typing-animation ticks; the uniform gate drops the fade on the
+        // next frame so cells that were mid-fade render at full opacity.
+        self->ta.anim_until = 0;
+    }
+    self->effects_excluded = excl != 0;
+    Py_RETURN_NONE;
+}
+
 static PyMethodDef methods[] = {
     METHODB(test_create_write_buffer, METH_NOARGS),
     METHODB(test_commit_write_buffer, METH_VARARGS),
@@ -11942,7 +11958,7 @@ static PyMethodDef methods[] = {
                                                         MND(update_only_line_graphics_data, METH_NOARGS) MND(bell, METH_NOARGS)
                                                             MND(current_selections, METH_VARARGS) MND(update_graphics_layers, METH_NOARGS)
                                                                 MND(rendered_scroll_state, METH_NOARGS) MND(scrollbar_geometry, METH_NOARGS)
-                                                                    MND(has_scrollbar, METH_O) MND(is_selection_dirty, METH_NOARGS){
+                                                                    MND(has_scrollbar, METH_O) MND(is_selection_dirty, METH_NOARGS) MND(set_effects_excluded, METH_O){
                                                                         "select_graphic_rendition", (PyCFunction)_select_graphic_rendition, METH_VARARGS, ""},
 
     {NULL} /* Sentinel */

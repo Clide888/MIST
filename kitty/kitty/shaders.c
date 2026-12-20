@@ -57,6 +57,21 @@ fluid_live_resize(const OSWindow *os_window) {
            os_window->viewport_width > 0 && os_window->viewport_height > 0;
 }
 
+// Aera: whether the foreground process of this OS window's active session is
+// listed in excluded_processes. Detection happens off the render path (see
+// window.py); gates here only read the cached flag.
+static bool
+effects_excluded_for_os_window(const OSWindow *os_window) {
+    if (os_window->num_tabs > 0 && os_window->active_tab < os_window->num_tabs) {
+        const Tab *tab = os_window->tabs + os_window->active_tab;
+        if (tab->active_window < tab->num_windows) {
+            const Screen *screen = tab->windows[tab->active_window].render_data.screen;
+            if (screen) return screen->effects_excluded;
+        }
+    }
+    return false;
+}
+
 typedef struct UIRenderData {
     unsigned screen_width, screen_height, cell_width, cell_height, screen_left, screen_top, full_framebuffer_width, full_framebuffer_height;
     Window *window;
@@ -1111,8 +1126,9 @@ cell_update_uniform_block(
     struct GPUCellRenderData crd_data = {0}, *rd = &crd_data;
     // Aera typing animation parameters; anim_duration 0 disables the fade in the shader
     rd->anim_now = (uint32_t)(now / 1000000);
-    rd->anim_duration = OPT(typing_animation) ? (uint32_t)MAX(0.0, OPT(typing_animation_duration)) : 0;
-    rd->anim_intensity = OPT(typing_animation) ? MIN(1.0f, MAX(0.0f, OPT(typing_animation_intensity))) : 0.0f;
+    const bool anim_active = OPT(typing_animation) && !screen->effects_excluded;
+    rd->anim_duration = anim_active ? (uint32_t)MAX(0.0, OPT(typing_animation_duration)) : 0;
+    rd->anim_intensity = anim_active ? MIN(1.0f, MAX(0.0f, OPT(typing_animation_intensity))) : 0.0f;
     rd->anim_pad = 0.0f;
 #define COLOR(name) colorprofile_to_color(cp, cp->overridden.name, cp->configured.name).rgb
     // The shaders need these only in linear space, they are converted and
@@ -1414,7 +1430,7 @@ cell_prepare_to_render(ssize_t vao_idx, Screen *screen, FONTS_DATA_HANDLE fonts_
         const bool did_scroll = screen->scroll_changed;                                                                                 \
         address = screen->ta.staging;                                                                                                   \
         screen_update_cell_data(screen, address, fonts_data, disable_ligatures && cursor_pos_changed);                                 \
-        const bool stamp = OPT(typing_animation) && !size_changed && !screen->reload_all_gpu_data && !styles_remapped &&               \
+        const bool stamp = OPT(typing_animation) && !screen->effects_excluded && !size_changed && !screen->reload_all_gpu_data && !styles_remapped &&               \
                            !screen->paused_rendering.expires_at;                                                                        \
         if (stamp && did_scroll) {                                                                                                      \
             /* The line buffer scrolled: shift shadow and births in lockstep so scrolled-in content does not re-animate. */              \
@@ -2740,7 +2756,12 @@ draw_cells(
             // in a frame share the same `now`).
             const double dt = (double)(now - os_window->fluid.at) / 1e9;
             const double tau = MAX(1.0, (double)OPT(fluid_resize_smoothing)) / 1000.0;
-            os_window->fluid.scale += (s_target - os_window->fluid.scale) * (float)(1.0 - exp(-dt / tau));
+            if (effects_excluded_for_os_window(os_window)) {
+                // Aera: excluded foreground process → snap instead of interpolating
+                os_window->fluid.scale = s_target;
+            } else {
+                os_window->fluid.scale += (s_target - os_window->fluid.scale) * (float)(1.0 - exp(-dt / tau));
+            }
             os_window->fluid.at = now;
         }
         const float s = os_window->fluid.scale;
@@ -3786,7 +3807,7 @@ run_custom_end_shader(OSWindow *os_window, float sx, float sy, monotonic_t now) 
         CursorTrail *ct = NULL;
         d->cursor_trail_age = -1.f;
         for (int i = 0; i < CURSOR_TRAIL_HISTORY_SIZE; i++) d->cursor_trail_history_age[i / 4][i % 4] = -1.f;
-        if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && os_window->num_tabs > 0) {
+        if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && !effects_excluded_for_os_window(os_window)) {
             CursorTrail *candidate = &os_window->tabs[os_window->active_tab].cursor_trail;
             if (candidate->needs_render) ct = candidate;
             // The history outlives the trail so that effects started by a move can finish
@@ -4037,8 +4058,9 @@ void
 draw_cursor_trail_if_needed(Tab *tab, Window *active_window) {
     // Called by render_prepared_os_window() at the stacking level of the active
     // window, so that floating windows above it hide the trail
-    if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && tab->cursor_trail.needs_render &&
-        !(custom_shaders.end.active && custom_shaders.end.bypass_builtin_trail))
+    const Screen *active_screen = active_window ? active_window->render_data.screen : NULL;
+    if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && !(active_screen && active_screen->effects_excluded) &&
+        tab->cursor_trail.needs_render && !(custom_shaders.end.active && custom_shaders.end.bypass_builtin_trail))
         draw_cursor_trail(&tab->cursor_trail, active_window);
 }
 

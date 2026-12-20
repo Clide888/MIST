@@ -25,7 +25,7 @@ from typing import (
     Union,
 )
 
-from .child import ProcessDesc
+from .child import ProcessDesc, process_data_cache
 from .cli_stub import CLIOptions, SaveAsSessionOptions
 from .clipboard import ClipboardRequestManager, set_clipboard_string
 from .colors import ColorSchemes, SessionColorSchemes, parse_color_scheme_variants
@@ -1033,6 +1033,8 @@ class Window:
         self.keys_redirected_till_ready_from: int = 0
         self.last_focused_at = 0.0
         self.is_focused: bool = False
+        # Aera: mirrored from screen.set_effects_excluded(); see refresh_effects_exclusion()
+        self.effects_excluded: bool = False
         self.progress = Progress()
         self.program_status = ProgramStatus()
         self.clear_progress_timer: int = 0
@@ -1926,10 +1928,40 @@ class Window:
             log_error(f'Failed to send signal for key to child with err: {err}')
             return False
 
+    def refresh_effects_exclusion(self) -> None:
+        """Aera: re-evaluate whether the foreground process suppresses effects.
+
+        Reuses the existing PTY/process infrastructure: Child.get_pid_for_cwd()
+        does tcgetpgrp() on this session's own PTY master and resolves the
+        foreground process group through the shared, cached process-group map,
+        then cmdline_of_pid() reads just that one process. Strictly read-only;
+        called on focus changes and from Boss's periodic refresh timer.
+        """
+        if self.destroyed:
+            return
+        names = get_options().excluded_processes
+        excl = False
+        if names:
+            prev = process_data_cache.start_caching()
+            try:
+                with suppress(Exception):
+                    pid = self.child.get_pid_for_cwd()
+                    if pid is not None:
+                        cmdline = self.child.cmdline_of_pid(pid)
+                        if cmdline:
+                            excl = os.path.basename(cmdline[0]) in names or cmdline[0] in names
+            finally:
+                process_data_cache.stop_caching(prev)
+        if excl != self.effects_excluded:
+            self.effects_excluded = excl
+            self.screen.set_effects_excluded(excl)
+
     def focus_changed(self, focused: bool) -> None:
         if self.destroyed or self.ignore_focus_changes or self.is_focused == focused:
             return
         self.is_focused = focused
+        if focused:
+            self.refresh_effects_exclusion()
         call_watchers(weakref.ref(self), 'on_focus_change', {'focused': focused})
         for c in self.actions_on_focus_change:
             try:

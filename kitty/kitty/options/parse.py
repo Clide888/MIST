@@ -24,9 +24,9 @@ from kitty.options.utils import (
     store_multiple, symbol_map, tab_activity_symbol, tab_bar_edge, tab_bar_margin_height,
     tab_bar_min_tabs, tab_fade, tab_font_style, tab_separator, tab_title_template, tab_title_wrap,
     text_fg_override_threshold, titlebar_color, to_cursor_shape, to_cursor_unfocused_shape,
-    to_font_size, to_layout_names, to_modifiers, transparent_background_colors, underline_exclusion,
-    url_prefixes, url_style, visual_bell_duration, visual_window_select_characters, window_border_width,
-    window_logo_scale, window_size
+    to_font_size, to_layout_names, to_modifiers, to_process_names, transparent_background_colors,
+    underline_exclusion, url_prefixes, url_style, visual_bell_duration, visual_window_select_characters,
+    window_border_width, window_logo_scale, window_size
 )
 
 
@@ -1020,6 +1020,9 @@ class Parser:
     def env(self, val: str, ans: dict[str, typing.Any]) -> None:
         for k, v in env(val, ans["env"]):
             ans["env"][k] = v
+
+    def excluded_processes(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['excluded_processes'] = to_process_names(val)
 
     def exe_search_path(self, val: str, ans: dict[str, typing.Any]) -> None:
         for k, v in store_multiple(val, ans["exe_search_path"]):

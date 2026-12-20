@@ -1115,7 +1115,9 @@ prepare_to_render_os_window(
     *num_visible_windows = 0;
     color_type first_window_bg = 0;
     bool progress_bar_visible = false;
-    os_window->needs_layers = os_window->needs_layers || ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && tab->cursor_trail.needs_render);
+    const bool trail_suppressed = tab->active_window < tab->num_windows && tab->windows[tab->active_window].render_data.screen &&
+                                  tab->windows[tab->active_window].render_data.screen->effects_excluded;
+    os_window->needs_layers = os_window->needs_layers || ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && !trail_suppressed && tab->cursor_trail.needs_render);
     for (unsigned int i = 0; i < tab->num_windows; i++) {
         Window *w = tab->windows + i;
 #define WD w->render_data
@@ -1203,7 +1205,7 @@ prepare_to_render_os_window(
             if (is_active_window) {
                 // After the upload: the drawn cursor column depends on its bidi maps
                 if (global_state.ime_used && os_window->is_focused) sync_ime_position_with_cursor(os_window, w);
-                if (OPT(cursor_trail) || OPT(cursor_motion_fade)) {
+                if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && !WD.screen->effects_excluded) {
                     if (os_window->last_active_tab != os_window->active_tab && os_window->last_active_tab < os_window->num_tabs) {
                         carry_cursor_trail_to_tab(&tab->cursor_trail, &os_window->tabs[os_window->last_active_tab].cursor_trail);
                         os_window->cursor_blink_zero_time = now;

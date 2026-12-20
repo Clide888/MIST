@@ -614,6 +614,31 @@ vanish faster.
 
 egr()  # }}}
 
+# aera effects {{{
+agr('aera_effects', 'Aera Effects')
+
+opt(
+    'excluded_processes',
+    '',
+    option_type='to_process_names',
+    long_text="""
+Aera process-aware effects exclusion: a list of process names whose foreground
+presence suppresses animated visual effects in that session — the typing
+animation, cursor trail, cursor motion fade and fluid resize smoothing are
+turned off while such a process is the foreground process of the terminal.
+Use the bare process name as it appears in argv[0] (for example
+:code:`htop`, :code:`vim`), optionally with a full path; names are separated
+by spaces or commas. The list may be empty (the default), in which case no
+process ever has effects suppressed and nothing extra is computed. Detection
+reuses the terminal's own PTY to find the foreground process, is cached and
+refreshed on focus changes and periodically, and is strictly read-only — it
+never affects process execution or terminal input/output. Normal text
+rendering, resizing and program output are always preserved.
+""",
+)
+
+egr()  # }}}
+
 # scrollback {{{
 agr('scrollback', 'Scrollback')
 

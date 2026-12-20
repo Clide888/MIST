@@ -35,7 +35,7 @@ from weakref import WeakValueDictionary
 
 from kitty.types import WindowResizeDrag
 
-from .child import cached_process_data, default_env, set_default_env
+from .child import cached_process_data, default_env, process_data_cache, set_default_env
 from .cli import create_opts, green, parse_args
 from .cli_stub import CLIOptions, SaveAsSessionOptions
 from .clipboard import (
@@ -570,6 +570,10 @@ class Boss:
         self.clipboard_buffers: dict[str, str] = {}
         self.update_check_process: Optional['PopenType[bytes]'] = None
         self.window_id_map: WeakValueDictionary[int, Window] = WeakValueDictionary()
+        # Aera: periodically re-evaluate excluded_processes for every window so
+        # foreground process changes are noticed even without focus events.
+        # With an empty exclusion list the callback is a trivial no-op.
+        add_timer(self.refresh_effects_exclusions, 0.5, True)
         self.color_settings_at_startup: dict[str, Color | None] = {k: opts[k] for k in opts if isinstance(opts[k], Color) or k in nullable_colors}
         self.transparent_background_colors_at_startup = opts.transparent_background_colors
         self.current_visual_select: VisualSelect | None = None
@@ -849,6 +853,21 @@ class Boss:
             for q in tabs:
                 if q:
                     yield q
+
+    def refresh_effects_exclusions(self, timer_id: int) -> None:
+        # Aera: one shared process-group scan per tick at most (the cache
+        # reuses results for a second); each window then only pays one
+        # tcgetpgrp() ioctl plus a single /proc cmdline read. Detection never
+        # runs in the render path and never touches the child processes.
+        names = get_options().excluded_processes
+        prev = process_data_cache.start_caching() if names else False
+        try:
+            with suppress(Exception):
+                for w in tuple(self.window_id_map.values()):
+                    w.refresh_effects_exclusion()
+        finally:
+            if names:
+                process_data_cache.stop_caching(prev)
 
     def focus_os_window(self, os_window_id: int, if_needed_only: bool = True) -> bool:
         if if_needed_only and current_focused_os_window_id() == os_window_id:

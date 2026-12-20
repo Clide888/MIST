@@ -1459,6 +1459,9 @@ class Screen:
     def focus_changed(self, focused: bool) -> bool:
         pass
 
+    def set_effects_excluded(self, val: bool) -> None:
+        pass
+
     def has_focus(self) -> bool:
         pass
 
