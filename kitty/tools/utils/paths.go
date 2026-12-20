@@ -113,7 +113,7 @@ func ConfigDirForName(name string) (config_dir string) {
 	}
 	for _, loc := range locations {
 		if loc != "" {
-			q := filepath.Join(loc, "kitty")
+			q := filepath.Join(loc, "mist")
 			if _, err := os.Stat(filepath.Join(q, name)); err == nil {
 				if unix.Access(q, unix.W_OK) == nil {
 					config_dir = q
@@ -126,7 +126,7 @@ func ConfigDirForName(name string) (config_dir string) {
 	if config_dir == "" {
 		config_dir = "~/.config"
 	}
-	config_dir = filepath.Join(Expanduser(config_dir), "kitty")
+	config_dir = filepath.Join(Expanduser(config_dir), "mist")
 	return
 }
 
@@ -139,13 +139,13 @@ var CacheDir = sync.OnceValue(func() (cache_dir string) {
 	if edir := os.Getenv("MIST_CACHE_DIRECTORY"); edir != "" {
 		candidate = Abspath(Expanduser(edir))
 	} else if runtime.GOOS == "darwin" {
-		candidate = Expanduser("~/Library/Caches/kitty")
+		candidate = Expanduser("~/Library/Caches/mist")
 	} else {
 		candidate = os.Getenv("XDG_CACHE_HOME")
 		if candidate == "" {
 			candidate = "~/.cache"
 		}
-		candidate = filepath.Join(Expanduser(candidate), "kitty")
+		candidate = filepath.Join(Expanduser(candidate), "mist")
 	}
 	_ = os.MkdirAll(candidate, 0o755)
 	return candidate

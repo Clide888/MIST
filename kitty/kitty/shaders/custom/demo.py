@@ -393,7 +393,7 @@ def do_one(which: str) -> None:
         glfw_wayland_inject_init(glfw_path('wayland'), wayland_display)
         try:
             kcmd = [
-                'kitty',
+                'mist',
                 '--start-as=fullscreen',
                 '--config=NONE',
                 '-o',

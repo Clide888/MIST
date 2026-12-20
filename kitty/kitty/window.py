@@ -2599,7 +2599,7 @@ class Window:
 
             nm = get_boss().notification_manager
             cmd = nm.create_notification_cmd()
-            cmd.title = 'kitty'
+            cmd.title = 'mist'
             s = self.last_cmd_cmdline.replace('\\\n', ' ')
             cmd.body = f'Command {s} finished with status: {exit_status}.\nClick to focus.'
             cmd.only_when = OnlyWhen(when)

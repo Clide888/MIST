@@ -232,7 +232,7 @@ def render_image(
 
     def check_resize(frame: Frame) -> None:
         # ImageMagick sometimes generates RGBA images smaller than the specified
-        # size. See https://github.com/kovidgoyal/mist/issues/276 for examples
+        # size. See https://github.com/kovidgoyal/kitty/issues/276 for examples
         sz = os.path.getsize(frame.path)
         expected_size = bytes_per_pixel * frame.width * frame.height
         if sz < expected_size:

@@ -254,7 +254,7 @@ Make :program:`kitten` available on the remote host. Useful to run kittens such
 as the :doc:`icat kitten </kittens/icat>` to display images or the
 :doc:`transfer file kitten </kittens/transfer>` to transfer files. Only works if
 the remote host has an architecture for which :link:`pre-compiled kitten binaries
-<https://github.com/kovidgoyal/mist/releases>` are available. Note that kitten
+<https://github.com/kovidgoyal/kitty/releases>` are available. Note that kitten
 is not actually copied to the remote host, instead a small bootstrap script is
 copied which will download and run kitten when kitten is first executed on the
 remote host. A value of :code:`if-needed` means kitten is installed only if not

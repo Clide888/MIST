@@ -11,7 +11,7 @@ from kitty.utils import command_for_open, open_cmd
 from ..tui.handler import result_handler
 
 # Must match kittens/remote_file/ssh.go is_ssh_kitten_sentinel. Kept importable
-# here because mist/window.py:handle_remote_file imports it directly.
+# here because kitty/window.py:handle_remote_file imports it directly.
 is_ssh_kitten_sentinel = '!#*&$#($ssh-kitten)(##$'
 
 

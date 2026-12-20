@@ -152,7 +152,7 @@ def get_macos_shortcut_for(func_map: dict[tuple[str, ...], list[SingleKey]], def
             if candidate.mods in alt_mods:
                 # Option based shortcuts dont work in the global menubar,
                 # presumably because Apple reserves them for IME, see
-                # https://github.com/kovidgoyal/mist/issues/3515
+                # https://github.com/kovidgoyal/kitty/issues/3515
                 continue
             if cocoa_set_global_shortcut(lookup_name or qkey[0], candidate[0], candidate[2]):
                 ans = candidate
@@ -484,7 +484,7 @@ run_app = AppRunner()
 
 def ensure_macos_locale() -> None:
     # Ensure the LANG env var is set. See
-    # https://github.com/kovidgoyal/mist/issues/90
+    # https://github.com/kovidgoyal/kitty/issues/90
     from .fast_data_types import cocoa_get_lang, locale_is_valid
 
     if 'LANG' not in os.environ:
@@ -678,7 +678,7 @@ def kitty_main(called_from_panel: bool = False) -> int:
         appname: str | None = 'mist +open'
         msg: str | None = (
             'Run mist and open the specified files or URLs in it, using launch-actions.conf. For details'
-            ' see https://sw.kovidgoyal.net/mist/open_actions/#scripting-the-opening-of-files-with-mist-on-macos'
+            ' see https://sw.kovidgoyal.net/kitty/open_actions/#scripting-the-opening-of-files-with-kitty-on-macos'
             '\n\nAll the normal mist options can be used.'
         )
     else:
@@ -735,7 +735,7 @@ def kitty_main(called_from_panel: bool = False) -> int:
         log_error('The --watcher command line option has been deprecated in favor of using the watcher option in mist.conf')
     # mask the signals now as on some platforms the display backend starts
     # threads. These threads must not handle the masked signals, to ensure
-    # mist can handle them. See https://github.com/kovidgoyal/mist/issues/4636
+    # mist can handle them. See https://github.com/kovidgoyal/kitty/issues/4636
     mask_kitty_signals_process_wide()
     # Started after masking signals, so the thread inherits the mask
     global slow_modules_importer

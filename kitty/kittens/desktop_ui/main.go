@@ -72,7 +72,7 @@ func specialize_command(parent *cli.Command) {
 	})
 	rs.Add(cli.OptionSpec{
 		Name: `--config -c`, Type: "list", Dest: `Config`,
-		Help: strings.ReplaceAll(strings.ReplaceAll(kitty.ConfigHelp, "{appname}", "kitty"), "{conf_name}", server_conf_name),
+		Help: strings.ReplaceAll(strings.ReplaceAll(kitty.ConfigHelp, "{appname}", "mist"), "{conf_name}", server_conf_name),
 	})
 
 	parent.AddSubCommand(&cli.Command{

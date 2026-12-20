@@ -336,10 +336,10 @@ def generate_completions_for_kitty() -> None:
 
     print('func kitty(root *cli.Command) {')
 
-    # The kitty exe
+    # The mist exe
     print(
         'k := root.AddSubCommand(&cli.Command{'
-        'Name:"kitty", SubCommandIsOptional: true, ArgCompleter: cli.CompleteExecutableFirstArg, SubCommandMustBeFirst: true })'
+        'Name:"mist", SubCommandIsOptional: true, ArgCompleter: cli.CompleteExecutableFirstArg, SubCommandMustBeFirst: true })'
     )
     print('kt := root.AddSubCommand(&cli.Command{Name:"kitten", SubCommandMustBeFirst: true })')
     print('tool.KittyToolEntryPoints(kt)')

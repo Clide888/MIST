@@ -291,7 +291,7 @@ def main() -> None:
     files = find_binaries(env)
     fix_permissions(files)
     add_ca_certs(env)
-    kitty_exe = os.path.join(env.base, 'bin', 'kitty')
+    kitty_exe = os.path.join(env.base, 'bin', 'mist')
     iv['build_frozen_tools'](kitty_exe)
     check_builtin_shaders(env)
     if not args.dont_strip:

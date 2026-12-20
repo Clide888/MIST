@@ -235,7 +235,7 @@ class Freeze(object):
 
     @flush
     def run_tests(self) -> None:
-        iv['run_tests'](join(self.contents_dir, 'MacOS', 'kitty'))
+        iv['run_tests'](join(self.contents_dir, 'MacOS', 'mist'))
 
     @flush
     def set_id(self, path_to_lib, new_id) -> None:
@@ -419,7 +419,7 @@ class Freeze(object):
         freeze_python(self.python_stdlib, pdir, self.obj_dir, ext_map, develop_mode_env_var='KITTY_DEVELOP_FROM', remove_pyc_files=True)
         shutil.rmtree(self.python_stdlib)
         iv['build_frozen_launcher']([path_to_freeze_dir(), self.obj_dir])
-        for exe in ('kitty', 'kitty-slangc'):
+        for exe in ('mist', 'kitty-slangc'):
             os.rename(join(dirname(self.contents_dir), 'bin', exe), join(self.contents_dir, 'MacOS', exe))
             self.fix_dependencies_in_lib(join(self.contents_dir, 'MacOS', exe))
         shutil.rmtree(join(dirname(self.contents_dir), 'bin'))
@@ -456,7 +456,7 @@ class Freeze(object):
 
     @flush
     def build_frozen_tools(self) -> None:
-        iv['build_frozen_tools'](join(self.contents_dir, 'MacOS', 'kitty'))
+        iv['build_frozen_tools'](join(self.contents_dir, 'MacOS', 'mist'))
 
     @flush
     def add_site_packages(self) -> None:

@@ -10,7 +10,7 @@ from kitty.constants import website_url
 from kitty.options.utils import pointer_shape_names
 
 definition = Definition(
-    'mist',
+    'kitty',
     Action(
         'map',
         'parse_map',
@@ -875,7 +875,7 @@ If you would rather use neovim to view the scrollback, use something like this::
     scrollback_pager nvim --cmd 'set eventignore=FileType' +'nnoremap q ZQ' +'call nvim_open_term(0, {})' +'set nomodified nolist' +'$' -
 
 The above works for neovim 0.12 and newer. There is also a dedicated plugin
-:link:`mist-scrollback.nvim <https://github.com/mikesmithgh/mist-scrollback.nvim>`
+:link:`kitty-scrollback.nvim <https://github.com/mikesmithgh/kitty-scrollback.nvim>`
 you can use with more features that works with older neovim as well.
 """,
 )
@@ -2514,7 +2514,7 @@ The tab bar style, can be one of:
     A user-supplied Python function called draw_tab is loaded from the file
     :file:`tab_bar.py` in the mist config directory. For examples of how to
     write such a function, see the functions named :code:`draw_tab_with_*` in
-    mist's source code: :file:`mist/tab_bar.py`. See also
+    mist's source code: :file:`kitty/tab_bar.py`. See also
     :disc:`this discussion <4447>`
     for examples from kitty users.
 :code:`hidden`
@@ -3363,7 +3363,7 @@ is the type of the notification. Not all applications will send these fields, so
 match on the title and body of the notification text. More sophisticated programmatic filtering
 and custom actions on notifications can be done by creating a notifications.py file in the
 mist config directory (:file:`~/.config/mist`). An annotated sample is
-:link:`available <https://github.com/kovidgoyal/mist/blob/master/docs/notifications.py>`.
+:link:`available <https://github.com/kovidgoyal/kitty/blob/master/docs/notifications.py>`.
 """,
 )
 
