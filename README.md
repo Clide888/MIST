@@ -33,6 +33,24 @@ cd kitty
 Requirements: Python ≥ 3.12, Go ≥ 1.27 (plus the usual C toolchain and
 GLFW/OpenGL development files).
 
+## Packaging
+
+Pack the build output into a native Linux package:
+
+```sh
+cd kitty
+./dev.sh package debian   # → dist/mist_<version>_<arch>.deb
+./dev.sh package fedora   # → dist/mist-<version>-*.rpm
+./dev.sh package arch     # → dist/mist-<version>-1-<arch>.pkg.tar.zst
+```
+
+Each subcommand stages the build output (`setup.py linux-package`) and runs
+the distro's native packager, so the corresponding tool must be installed:
+`dpkg-deb` (Debian/Ubuntu), `rpmbuild` (Fedora: `dnf install rpm-build`), or
+`makepkg` (Arch: `pacman -S base-devel`, run as a non-root user). `--as` is
+accepted as an alias (`./dev.sh --as debian`). Packages depend only on the
+C library and conflict with `kitty` (both ship a `kitten` binary).
+
 ## Configuration
 
 Mist keeps its own configuration namespace, fully separate from kitty:

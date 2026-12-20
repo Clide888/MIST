@@ -447,9 +447,315 @@ func docs(args []string) {
 	fmt.Println("docs successfully built")
 }
 
+// Packaging the build output into native distro packages
+// {{{1
+
+const package_usage = `Expected the distro to package for to be 'fedora', 'debian' or 'arch'
+Usage: ./dev.sh package <distro>   (same as: ./dev.sh --as <distro>)`
+
+const rpm_spec_template = `Name:           mist
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        My Incredibly shitty terminal
+License:        GPL-3.0-or-later
+URL:            https://github.com/Clide888/MIST
+BuildArch:      @ARCH@
+AutoReqProv:    no
+Requires:       glibc
+Conflicts:      kitty
+
+%description
+A streamlined fork of the kitty terminal emulator with fluid adaptive
+rendering, typing and cursor animations and process-aware exclusion.
+
+%install
+rm -rf %{buildroot}
+mkdir -p %{buildroot}
+cp -a @STAGE@/. %{buildroot}/
+
+%files
+%defattr(-,root,root,-)
+@FILES@
+`
+
+const pkgbuild_template = `pkgname=mist
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='My Incredibly shitty terminal'
+arch=('@ARCH@')
+url='https://github.com/Clide888/MIST'
+license=('GPL3')
+depends=('glibc')
+conflicts=('kitty')
+
+package() {
+  cp -a @STAGE@/. "$pkgdir"/
+}
+`
+
+func parse_distro_arg(args []string) string {
+	for i, a := range args {
+		if a == "--as" && i+1 < len(args) {
+			return args[i+1]
+		}
+		if v, ok := strings.CutPrefix(a, "--as="); ok {
+			return v
+		}
+	}
+	if len(args) > 0 {
+		return args[0]
+	}
+	return ""
+}
+
+func parse_package_version(data []byte) string {
+	m := regexp.MustCompile(`Version\((\d+),\s*(\d+),\s*(\d+)\)`).FindSubmatch(data)
+	if m == nil {
+		exit("Could not parse the version from kitty/constants.py")
+	}
+	return fmt.Sprintf("%s.%s.%s", m[1], m[2], m[3])
+}
+
+func package_version() string {
+	data, err := os.ReadFile(filepath.Join("kitty", "constants.py"))
+	if err != nil {
+		exit(err)
+	}
+	return parse_package_version(data)
+}
+
+func deb_arch() string {
+	switch runtime.GOARCH {
+	case "386":
+		return "i386"
+	}
+	return runtime.GOARCH
+}
+
+func rpm_arch() string {
+	switch runtime.GOARCH {
+	case "amd64":
+		return "x86_64"
+	case "arm64":
+		return "aarch64"
+	}
+	return runtime.GOARCH
+}
+
+func pkg_arch() string {
+	switch runtime.GOARCH {
+	case "amd64":
+		return "x86_64"
+	case "arm64":
+		return "aarch64"
+	case "386":
+		return "i686"
+	}
+	return runtime.GOARCH
+}
+
+func run_tool(exe string, args ...string) {
+	c := exec.Command(exe, args...)
+	c.Stdout = os.Stdout
+	c.Stderr = os.Stderr
+	if err := c.Run(); err != nil {
+		exit(fmt.Errorf("Failed to run '%s' with error: %w",
+			strings.Join(append([]string{exe}, args...), " "), err))
+	}
+}
+
+func copy_tree(from, to string) {
+	run_tool("cp", "-a", from+"/.", to)
+}
+
+func top_level_entries(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		exit(err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, "/"+e.Name())
+	}
+	return names
+}
+
+func shell_quote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func move_to(src, dest_dir string) string {
+	dest := filepath.Join(dest_dir, filepath.Base(src))
+	os.Remove(dest) // best effort: allow overwriting a previous package
+	if err := os.Rename(src, dest); err != nil {
+		exit(err)
+	}
+	return dest
+}
+
+func package_debian(stage, out_dir, version string) string {
+	if _, err := exec.LookPath("dpkg-deb"); err != nil {
+		exit("dpkg-deb not found on PATH. To build .deb packages install it (Debian/Ubuntu: apt install dpkg)")
+	}
+	root := filepath.Join(out_dir, "deb-root")
+	if err := os.RemoveAll(root); err != nil {
+		exit(err)
+	}
+	copy_tree(stage, root)
+	control_dir := filepath.Join(root, "DEBIAN")
+	if err := os.MkdirAll(control_dir, 0o755); err != nil {
+		exit(err)
+	}
+	control := strings.NewReplacer(
+		"@VERSION@", version,
+		"@ARCH@", deb_arch(),
+	).Replace(`Package: mist
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Clide888 <210947711+Clide888@users.noreply.github.com>
+Section: utils
+Priority: optional
+Depends: libc6
+Conflicts: kitty
+Homepage: https://github.com/Clide888/MIST
+Description: My Incredibly shitty terminal
+ A streamlined fork of the kitty terminal emulator with fluid adaptive
+ rendering, typing and cursor animations and process-aware exclusion.
+`)
+	if err := os.WriteFile(filepath.Join(control_dir, "control"), []byte(control), 0o644); err != nil {
+		exit(err)
+	}
+	deb := filepath.Join(out_dir, fmt.Sprintf("mist_%s_%s.deb", version, deb_arch()))
+	run_tool("dpkg-deb", "--build", "--root-owner-group", root, deb)
+	return deb
+}
+
+func package_fedora(stage, out_dir, version string) string {
+	if _, err := exec.LookPath("rpmbuild"); err != nil {
+		exit("rpmbuild not found on PATH. To build .rpm packages install it (Fedora: dnf install rpm-build, Debian/Ubuntu: apt install rpm)")
+	}
+	rpm_root := filepath.Join(out_dir, "rpm")
+	for _, sub := range []string{"SPECS", "RPMS", "BUILD", "SRPMS", "BUILDROOT"} {
+		if err := os.MkdirAll(filepath.Join(rpm_root, sub), 0o755); err != nil {
+			exit(err)
+		}
+	}
+	spec := strings.NewReplacer(
+		"@VERSION@", version,
+		"@ARCH@", rpm_arch(),
+		"@STAGE@", shell_quote(stage),
+		"@FILES@", strings.Join(top_level_entries(stage), "\n"),
+	).Replace(rpm_spec_template)
+	spec_path := filepath.Join(rpm_root, "SPECS", "mist.spec")
+	if err := os.WriteFile(spec_path, []byte(spec), 0o644); err != nil {
+		exit(err)
+	}
+	run_tool("rpmbuild", "-bb",
+		"--define", "_topdir "+rpm_root,
+		"--define", "debug_package %{nil}",
+		"--define", "_build_id_links none",
+		spec_path)
+	matches, err := filepath.Glob(filepath.Join(rpm_root, "RPMS", "*", "mist-*.rpm"))
+	if err != nil || len(matches) == 0 {
+		exit("rpmbuild did not produce an rpm package")
+	}
+	return move_to(matches[0], out_dir)
+}
+
+func package_arch(stage, out_dir, version string) string {
+	if os.Geteuid() == 0 {
+		exit("makepkg refuses to run as root. Run ./dev.sh package arch as a normal user.")
+	}
+	if _, err := exec.LookPath("makepkg"); err != nil {
+		exit("makepkg not found on PATH. To build Arch packages install it (pacman -S base-devel)")
+	}
+	build_dir := filepath.Join(out_dir, "arch-build")
+	if err := os.RemoveAll(build_dir); err != nil {
+		exit(err)
+	}
+	if err := os.MkdirAll(build_dir, 0o755); err != nil {
+		exit(err)
+	}
+	pkgbuild := strings.NewReplacer(
+		"@VERSION@", version,
+		"@ARCH@", pkg_arch(),
+		"@STAGE@", shell_quote(stage),
+	).Replace(pkgbuild_template)
+	if err := os.WriteFile(filepath.Join(build_dir, "PKGBUILD"), []byte(pkgbuild), 0o644); err != nil {
+		exit(err)
+	}
+	c := exec.Command("makepkg", "-f")
+	c.Dir = build_dir
+	c.Stdout = os.Stdout
+	c.Stderr = os.Stderr
+	if err := c.Run(); err != nil {
+		exit(fmt.Errorf("Failed to run makepkg with error: %w", err))
+	}
+	matches, err := filepath.Glob(filepath.Join(build_dir, "mist-*.pkg.tar.*"))
+	if err != nil || len(matches) == 0 {
+		exit("makepkg did not produce a package")
+	}
+	return move_to(matches[0], out_dir)
+}
+
+func package_distro(args []string) {
+	if runtime.GOOS != "linux" {
+		exit("Packaging is only supported on Linux")
+	}
+	distro := strings.ToLower(parse_distro_arg(args))
+	switch distro {
+	case "deb", "debian":
+		distro = "debian"
+	case "rpm", "fedora":
+		distro = "fedora"
+	case "arch", "archlinux":
+		distro = "arch"
+	default:
+		exit(package_usage)
+	}
+	chdir_to_base()
+	if _, err := os.Stat(folder); err != nil {
+		dependencies(nil)
+	}
+	root := root_dir()
+	os.Setenv("DEVELOP_ROOT", root)
+	os.Setenv("SLANGC", filepath.Join(root, "bin", "slangc"))
+	prepend("PKG_CONFIG_PATH", filepath.Join(root, "lib", "pkgconfig"))
+	python := setup_to_run_python()
+	// Stage the build output as an FHS tree under dist/stage
+	stage := filepath.Join("dist", "stage")
+	if err := os.RemoveAll(stage); err != nil {
+		exit(err)
+	}
+	run_tool(python, "setup.py", "linux-package", "--prefix", stage)
+	version := package_version()
+	stage_abs, err := filepath.Abs(stage)
+	if err != nil {
+		exit(err)
+	}
+	out_dir, err := filepath.Abs("dist")
+	if err != nil {
+		exit(err)
+	}
+	var pkg string
+	switch distro {
+	case "debian":
+		pkg = package_debian(stage_abs, out_dir, version)
+	case "fedora":
+		pkg = package_fedora(stage_abs, out_dir, version)
+	case "arch":
+		pkg = package_arch(stage_abs, out_dir, version)
+	}
+	fmt.Println("Created package:", pkg)
+}
+
 func main() {
 	if len(os.Args) < 2 {
-		exit(`Expected "deps" or "build" subcommands`)
+		exit(`Expected "deps", "build", "docs" or "package" subcommands`)
+	}
+	if v, ok := strings.CutPrefix(os.Args[1], "--as="); ok {
+		package_distro([]string{v})
+		return
 	}
 	switch os.Args[1] {
 	case "deps":
@@ -458,9 +764,15 @@ func main() {
 		build(os.Args[2:])
 	case "docs":
 		docs(os.Args[2:])
+	case "package", "--as":
+		package_distro(os.Args[2:])
 	case "-h", "--help":
-		fmt.Fprintln(os.Stderr, "Usage: ./dev.sh [build|deps|docs] [options...]")
+		fmt.Fprintln(os.Stderr, `Usage: ./dev.sh [build|deps|docs|package] [options...]
+package packs the build output into a native distro package:
+  ./dev.sh package <distro>   (same as: ./dev.sh --as <distro>)
+  <distro> is one of: fedora, debian, arch
+  requires the distro's native packager: rpmbuild, dpkg-deb or makepkg`)
 	default:
-		exit(`Expected "deps" or "build" subcommands`)
+		exit(`Expected "deps", "build", "docs" or "package" subcommands`)
 	}
 }

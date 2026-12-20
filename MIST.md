@@ -20,6 +20,15 @@ cd kitty
 ./kitty/launcher/mist     # run it
 ```
 
+Package the build output for your distro (see README “Packaging” for
+tool requirements — `dpkg-deb`, `rpmbuild` or `makepkg`):
+
+```sh
+./dev.sh package debian   # → kitty/dist/mist_<version>_<arch>.deb
+./dev.sh package fedora   # → kitty/dist/mist-<version>-*.rpm
+./dev.sh package arch     # → kitty/dist/mist-<version>-1-<arch>.pkg.tar.zst
+```
+
 Create your config:
 
 ```sh
