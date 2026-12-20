@@ -489,6 +489,10 @@ cp -a @STAGE@/. %{buildroot}/
 %files
 %defattr(-,root,root,-)
 @FILES@
+
+%changelog
+* Sat Dec 19 2026 Clide888 <210947711+Clide888@users.noreply.github.com> - @VERSION@-1
+- Initial packaging of Mist, a streamlined fork of the kitty terminal emulator
 `
 
 const pkgbuild_template = `pkgname=mist
@@ -577,6 +581,35 @@ func run_tool(exe string, args ...string) {
 	}
 }
 
+// Packager tools must not see the build environment: LD_LIBRARY_PATH
+// pointing at the bundled libraries makes every system tool rpmbuild runs
+// (grep, find, mkdir, …) load them and print "no version information
+// available" warnings on stderr — and rpm's check-buildroot appends both
+// stdout AND stderr of grep to its capture file, so any warning is
+// mistaken for a path leak and aborts the build.
+func packager_env() []string {
+	env := make([]string, 0, len(os.Environ()))
+	for _, x := range os.Environ() {
+		key, _, _ := strings.Cut(x, "=")
+		if key == "LD_LIBRARY_PATH" || key == "DEVELOP_ROOT" || key == "SLANGC" || strings.HasPrefix(key, "PYTHON") {
+			continue
+		}
+		env = append(env, x)
+	}
+	return env
+}
+
+func run_packager(exe string, args ...string) {
+	c := exec.Command(exe, args...)
+	c.Stdout = os.Stdout
+	c.Stderr = os.Stderr
+	c.Env = packager_env()
+	if err := c.Run(); err != nil {
+		exit(fmt.Errorf("Failed to run '%s' with error: %w",
+			strings.Join(append([]string{exe}, args...), " "), err))
+	}
+}
+
 func copy_tree(from, to string) {
 	run_tool("cp", "-a", from+"/.", to)
 }
@@ -639,7 +672,7 @@ Description: My Incredibly shitty terminal
 		exit(err)
 	}
 	deb := filepath.Join(out_dir, fmt.Sprintf("mist_%s_%s.deb", version, deb_arch()))
-	run_tool("dpkg-deb", "--build", "--root-owner-group", root, deb)
+	run_packager("dpkg-deb", "--build", "--root-owner-group", root, deb)
 	return deb
 }
 
@@ -663,7 +696,7 @@ func package_fedora(stage, out_dir, version string) string {
 	if err := os.WriteFile(spec_path, []byte(spec), 0o644); err != nil {
 		exit(err)
 	}
-	run_tool("rpmbuild", "-bb",
+	run_packager("rpmbuild", "-bb",
 		"--define", "_topdir "+rpm_root,
 		"--define", "debug_package %{nil}",
 		"--define", "_build_id_links none",
@@ -701,6 +734,7 @@ func package_arch(stage, out_dir, version string) string {
 	c.Dir = build_dir
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr
+	c.Env = packager_env()
 	if err := c.Run(); err != nil {
 		exit(fmt.Errorf("Failed to run makepkg with error: %w", err))
 	}
