@@ -29,7 +29,7 @@ fi
     if [[ -o 'interactive' && -n "${KITTY_SHELL_INTEGRATION-}" ]]; then
         'builtin' 'autoload' '--' 'is-at-least'
         'is-at-least' "5.1" || {
-            builtin echo "ZSH ${ZSH_VERSION} is too old for kitty shell integration" > /dev/stderr
+            builtin echo "ZSH ${ZSH_VERSION} is too old for mist shell integration" > /dev/stderr
             return
         }
         # ${(%):-%x} is the path to the current file.

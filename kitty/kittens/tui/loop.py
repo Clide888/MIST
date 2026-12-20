@@ -44,7 +44,7 @@ def debug_write(*a: Any, **kw: Any) -> None:
     stext = buf.getvalue()
     for i in range(0, len(stext), 256):
         chunk = stext[i : i + 256]
-        text = b'\x1bP@kitty-print|' + standard_b64encode(chunk.encode('utf-8')) + b'\x1b\\'
+        text = b'\x1bP@mist-print|' + standard_b64encode(chunk.encode('utf-8')) + b'\x1b\\'
         fobj.write(text)
     fobj.flush()
 
@@ -277,10 +277,10 @@ class Loop:
                 self.handler.on_text(chunk, self.in_bracketed_paste)
 
     def _on_dcs(self, dcs: str) -> None:
-        if dcs.startswith('@kitty-cmd'):
+        if dcs.startswith('@mist-cmd'):
             import json
 
-            self.handler.on_kitty_cmd_response(json.loads(dcs[len('@kitty-cmd') :]))
+            self.handler.on_kitty_cmd_response(json.loads(dcs[len('@mist-cmd') :]))
         elif dcs.startswith('1+r'):
             from binascii import unhexlify
 

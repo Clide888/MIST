@@ -344,7 +344,7 @@ typedef struct MarkColors {
 } MarkColors;
 
 // A layer of colors. The configured colors of a window are the global layer
-// (kitty.conf and the automatic color theme) with the window layer (launch
+// (mist.conf and the automatic color theme) with the window layer (launch
 // --color, --copy-colors) on top and the session layer (color schemes from
 // the ssh kitten) on top of that. Colors set by the program running in the
 // window (escape codes or set-colors without --configured) are on top of all.

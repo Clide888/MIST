@@ -36,7 +36,7 @@ func (t MouseTrigger) String() string {
 	return fmt.Sprintf("MouseTrigger(%d)", int(t))
 }
 
-// The names of mouse buttons in mouse_map, numbered as in kitty.conf, where
+// The names of mouse buttons in mouse_map, numbered as in mist.conf, where
 // b2 is the right button and b3 the middle one
 var mouse_button_names = map[string]loop.MouseButtonFlag{
 	"left": loop.LEFT_MOUSE_BUTTON, "middle": loop.MIDDLE_MOUSE_BUTTON, "right": loop.RIGHT_MOUSE_BUTTON,

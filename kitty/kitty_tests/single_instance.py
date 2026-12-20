@@ -77,7 +77,7 @@ class TestSingleInstance(BaseTest):
             dump = Path(tdir) / 'dump'
             dump.write_text('draw replayed locally\n', encoding='utf-8')
             env = {k: os.environ[k] for k in ('ASAN_OPTIONS', 'DYLD_LIBRARY_PATH', 'LD_LIBRARY_PATH', 'PYTHONHOME') if k in os.environ}
-            env.update({'HOME': tdir, 'KITTY_CONFIG_DIRECTORY': tdir, SNAPSHOT_ENV_VAR: tdir})
+            env.update({'HOME': tdir, 'MIST_CONFIG_DIRECTORY': tdir, SNAPSHOT_ENV_VAR: tdir})
             # Replay has output of its own when the launcher continues into Python.
             p = subprocess.run(
                 [kitty_exe(), '--single-instance', f'--instance-group={group}', '--config=NONE', '--replay-commands', str(dump)],

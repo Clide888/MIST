@@ -210,7 +210,7 @@ on bracketed paste mode.
             data: bytes | WindowSystemKeyEvent = q.encode('utf-8')
         elif encoding == 'base64':
             data = base64.standard_b64decode(q)
-        elif encoding == 'kitty-key':
+        elif encoding == 'mist-key':
             bdata = base64.standard_b64decode(q)
             candidate = decode_key_event_as_window_system_key(bdata.decode('ascii'))
             if candidate is None:

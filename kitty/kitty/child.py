@@ -341,7 +341,7 @@ def process_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
         ans.pop(ssl_env_var, None)
     ans.pop('XDG_ACTIVATION_TOKEN', None)
     ans.pop('VTE_VERSION', None)  # Used by the stupid VTE shell integration script that is installed system wide, sigh
-    ans.pop('KITTY_SI_RUN_COMMAND_AT_STARTUP', None)
+    ans.pop('MIST_SI_RUN_COMMAND_AT_STARTUP', None)
     return ans
 
 
@@ -555,16 +555,17 @@ class Child:
             del env['LC_CTYPE']
         env.update(self.env)
         env['TERM'] = opts.term
+        env['TERM_PROGRAM'] = 'mist'
         env['COLORTERM'] = 'truecolor'
-        env['KITTY_PID'] = getpid()
-        env['KITTY_PUBLIC_KEY'] = boss.encryption_public_key
+        env['MIST_PID'] = getpid()
+        env['MIST_PUBLIC_KEY'] = boss.encryption_public_key
         if self.remote_control_fd > -1:
-            env['KITTY_LISTEN_ON'] = f'fd:{self.remote_control_fd}'
+            env['MIST_LISTEN_ON'] = f'fd:{self.remote_control_fd}'
         elif self.add_listen_on_env_var and boss.listening_on:
-            env['KITTY_LISTEN_ON'] = boss.listening_on
+            env['MIST_LISTEN_ON'] = boss.listening_on
         else:
-            env.pop('KITTY_LISTEN_ON', None)
-        env.pop('KITTY_STDIO_FORWARDED', None)
+            env.pop('MIST_LISTEN_ON', None)
+        env.pop('MIST_STDIO_FORWARDED', None)
         if self.cwd:
             # needed in case cwd is a symlink, in which case shells
             # can use it to display the current directory name rather
@@ -576,7 +577,7 @@ class Child:
                 env['TERMINFO'] = tdir
         elif opts.terminfo_type == 'direct':
             env['TERMINFO'] = base64_terminfo_data()
-        env['KITTY_INSTALLATION_DIR'] = kitty_base_dir
+        env['MIST_INSTALLATION_DIR'] = kitty_base_dir
         path: str | None = env.get('PATH', DELETE_ENV_VAR)
         if self.hold and (not path or path is DELETE_ENV_VAR):
             # The hold kitten looks up the program in Go, which does not search
@@ -593,20 +594,20 @@ class Child:
             modify_shell_environ(opts, env, self.argv)
         env = {k: v for k, v in env.items() if v is not DELETE_ENV_VAR}
         if self.is_clone_launch:
-            env['KITTY_IS_CLONE_LAUNCH'] = self.is_clone_launch
+            env['MIST_IS_CLONE_LAUNCH'] = self.is_clone_launch
             self.is_clone_launch = '1'  # free memory
         else:
-            env.pop('KITTY_IS_CLONE_LAUNCH', None)
+            env.pop('MIST_IS_CLONE_LAUNCH', None)
         must_run_startup_command_via_kitten = False
         if self.startup_command_via_shell_integration:
             if isinstance(self.startup_command_via_shell_integration, str):
-                env['KITTY_SI_RUN_COMMAND_AT_STARTUP'] = self.startup_command_via_shell_integration
+                env['MIST_SI_RUN_COMMAND_AT_STARTUP'] = self.startup_command_via_shell_integration
             else:
                 from .shell_integration import join
 
                 scmd = self.argv or resolved_shell(fast_data_types.get_options())
                 try:
-                    env['KITTY_SI_RUN_COMMAND_AT_STARTUP'] = join(scmd[0], self.startup_command_via_shell_integration)
+                    env['MIST_SI_RUN_COMMAND_AT_STARTUP'] = join(scmd[0], self.startup_command_via_shell_integration)
                 except Exception:
                     must_run_startup_command_via_kitten = True  # unknown shell
         return env, must_run_startup_command_via_kitten

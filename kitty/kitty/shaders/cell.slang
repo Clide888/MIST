@@ -218,7 +218,7 @@ vertex_main(
         uint skip_text = uint((sprite_idx[0] & SPRITE_INDEX_MASK) == 0u && decs[0] == 0u && decs[1] == 0u && cursor_sprite == 0u);
         vo.underline_exclusion_pos = to_underline_exclusion_pos(sprite_idx) | (skip_text * SKIP_TEXT_FLAG) | (sprite_idx[0] & SPRITE_FG_MIX_MASK);
 
-        // Aera typing animation: fade in freshly changed cells (the birth
+        // Mist typing animation: fade in freshly changed cells (the birth
         // timestamp is stamped by shaders.c when cell content changes). The
         // cell under the cursor is always drawn at full strength so the input
         // position stays crisp; the background stays solid.

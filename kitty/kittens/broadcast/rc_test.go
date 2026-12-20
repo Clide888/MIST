@@ -10,10 +10,10 @@ import (
 
 func decode(t *testing.T, ec string) map[string]any {
 	t.Helper()
-	if !strings.HasPrefix(ec, "\x1bP@kitty-cmd") || !strings.HasSuffix(ec, "\x1b\\") {
+	if !strings.HasPrefix(ec, "\x1bP@mist-cmd") || !strings.HasSuffix(ec, "\x1b\\") {
 		t.Fatalf("bad framing: %q", ec)
 	}
-	body := strings.TrimSuffix(strings.TrimPrefix(ec, "\x1bP@kitty-cmd"), "\x1b\\")
+	body := strings.TrimSuffix(strings.TrimPrefix(ec, "\x1bP@mist-cmd"), "\x1b\\")
 	var m map[string]any
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
 		t.Fatal(err)

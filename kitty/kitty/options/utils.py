@@ -1045,7 +1045,7 @@ def custom_shaders(x: str) -> tuple[str, ...]:
 
 
 def to_process_names(x: str) -> tuple[str, ...]:
-    # Aera: process names for excluded_processes. Names are separated by
+    # Mist: process names for excluded_processes. Names are separated by
     # whitespace and/or commas; shlex allows quoting names that contain spaces.
     if not x:
         return ()
@@ -1089,7 +1089,7 @@ def macos_titlebar_color(x: str) -> int:
     return titlebar_color(x)
 
 
-# The values of options as they are in kitty.conf, which the parsers above parse
+# The values of options as they are in mist.conf, which the parsers above parse
 # back to the same values, see serialize_color_options() in kitty/config.py
 
 

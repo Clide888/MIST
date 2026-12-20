@@ -243,8 +243,8 @@ def pygeninclude(path: str) -> list[str]:
 
 
 def geninclude(path: str) -> list[str]:
-    old = os.environ.get('KITTY_OS')
-    os.environ['KITTY_OS'] = os_name()
+    old = os.environ.get('MIST_OS')
+    os.environ['MIST_OS'] = os_name()
     try:
         if path.endswith('.py'):
             return pygeninclude(path)
@@ -256,9 +256,9 @@ def geninclude(path: str) -> list[str]:
         return cp.stdout.splitlines()
     finally:
         if old is None:
-            os.environ.pop('KITTY_OS', None)
+            os.environ.pop('MIST_OS', None)
         else:
-            os.environ['KITTY_OS'] = old
+            os.environ['MIST_OS'] = old
 
 
 include_keys = 'include', 'globinclude', 'envinclude', 'geninclude'
@@ -310,7 +310,7 @@ def parse_line(
         return
     key, val = m.groups()
     if key.endswith('include') and key in include_keys:
-        val = expandvars(os.path.expanduser(val.strip()), {'KITTY_OS': os_name()})
+        val = expandvars(os.path.expanduser(val.strip()), {'MIST_OS': os_name()})
         if key == 'globinclude':
             from pathlib import Path
 

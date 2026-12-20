@@ -623,7 +623,7 @@ func (self *Theme) SaveInConf(config_dir, reload_in, config_file_name string) (e
 	}
 	patcher := config.Patcher{Write_backup: true}
 	if _, err = patcher.Patch(
-		confpath, "KITTY_THEME", fmt.Sprintf("# %s\ninclude current-theme.conf", self.metadata.Name),
+		confpath, "MIST_THEME", fmt.Sprintf("# %s\ninclude current-theme.conf", self.metadata.Name),
 		utils.Keys(AllColorSettingNames)...); err != nil {
 		return
 	}

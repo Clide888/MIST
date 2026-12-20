@@ -586,7 +586,7 @@ static_assert(
     "Options.modifier_remap is indexed by modifier bit position, it must cover every GLFW modifier");
 
 #ifdef __APPLE__
-// Map a modifier named in kitty.conf back to the physical modifier that now
+// Map a modifier named in mist.conf back to the physical modifier that now
 // produces it (for the macOS menu bar). Unlike apply_modifier_remap() this is not
 // always possible, so it reports failure rather than guessing: false when more
 // than one source maps onto these modifiers, or when a requested modifier has
@@ -3938,7 +3938,7 @@ render_frame_received(OSWindow *w) {
 void
 get_cocoa_key_equivalent(uint32_t key, int mods, char *cocoa_key, size_t key_sz, int *cocoa_mods) {
     memset(cocoa_key, 0, key_sz);
-    // Menu accelerators come from kitty.conf, i.e. they are named in post-remap
+    // Menu accelerators come from mist.conf, i.e. they are named in post-remap
     // terms. Invert the remap so the menu bar displays and triggers on the
     // physical key that now produces that modifier. Leaving cocoa_key empty
     // makes the caller skip this accelerator, which is what we want whenever the

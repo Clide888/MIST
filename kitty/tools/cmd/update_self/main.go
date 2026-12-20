@@ -34,7 +34,7 @@ func update_self(version string) (err error) {
 		return err
 	}
 	if kitty.IsStandaloneBuild == "" {
-		return fmt.Errorf("This is not a standalone kitten executable. You must update all of kitty instead.")
+		return fmt.Errorf("This is not a standalone kitten executable. You must update all of mist instead.")
 	}
 	rv := "v" + version
 	if version == "nightly" {

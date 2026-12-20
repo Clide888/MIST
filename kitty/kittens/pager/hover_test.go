@@ -146,12 +146,12 @@ func TestHyperlinkHover(t *testing.T) {
 	check(false)
 	move(3, 1)
 	check(true, "    uuuuuuuu", "uuuuu")
-	// in the color of kitty.conf, unless the pager has one
+	// in the color of mist.conf, unless the pager has one
 	var st vt.CellStyle
 	if a.hover_style()(&st); st.Decoration_fg != opts.color {
 		t.Fatalf("the color of the underline: %v", st.Decoration_fg)
 	}
-	// that kitty reported, which can be other than that of kitty.conf
+	// that kitty reported, which can be other than that of mist.conf
 	style_before_reply := a.hover_style()
 	if err := a.on_escape_code(loop.OSC, []byte("21;url_color=rgb:00/ff/00")); err != nil {
 		t.Fatal(err)

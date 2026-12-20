@@ -7,7 +7,7 @@ OPTIONS = r"""
 --get-clipboard -g
 type=bool-set
 Output the current contents of the clipboard to STDOUT. Note that by default
-kitty will prompt for permission to access the clipboard. Can be controlled
+mist will prompt for permission to access the clipboard. Can be controlled
 by :opt:`clipboard_control`.
 
 

@@ -102,7 +102,7 @@ cause paddings and margins to be changed in all windows.
 
 --configured -c
 type=bool-set
-Also change the configured paddings and margins (i.e. the settings kitty will use for new
+Also change the configured paddings and margins (i.e. the settings mist will use for new
 windows).
 """
         + '\n\n'

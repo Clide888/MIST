@@ -33,9 +33,9 @@ class Run(RemoteCommand):
     remote_control_password/list.str: A list of remote control passwords
     """
 
-    short_desc = 'Run a program on the computer in which kitty is running and get the output'
+    short_desc = 'Run a program on the computer in which mist is running and get the output'
     desc = (
-        'Run the specified program on the computer in which kitty is running. When STDIN is not a TTY it is forwarded'
+        'Run the specified program on the computer in which mist is running. When STDIN is not a TTY it is forwarded'
         ' to the program as its STDIN. STDOUT and STDERR from the the program are forwarded here. The exit status of this'
         ' invocation will be the exit status of the executed program. If you wish to just run a program without waiting for a response, '
         ' use @ launch --type=background instead.'
@@ -48,7 +48,7 @@ class Run(RemoteCommand):
 
 --allow-remote-control
 type=bool-set
-The executed program will have privileges to run remote control commands in kitty.
+The executed program will have privileges to run remote control commands in mist.
 
 
 --remote-control-password

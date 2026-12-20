@@ -86,7 +86,7 @@ func KittyToolEntryPoints(root *cli.Command) {
 	// mouse_demo
 	root.AddSubCommand(&cli.Command{
 		Name:             "mouse-demo",
-		ShortDescription: "Demo the mouse handling kitty implements for terminal programs",
+		ShortDescription: "Demo the mouse handling mist implements for terminal programs",
 		OnlyArgsAllowed:  true,
 		Run: func(cmd *cli.Command, args []string) (rc int, err error) {
 			return mouse_demo.Run(args)

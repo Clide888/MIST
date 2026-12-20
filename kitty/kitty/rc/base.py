@@ -98,7 +98,7 @@ a number, not a regular expression. Negative values for :code:`id` match from th
 The field :code:`num` refers to the window position in the current tab, starting from zero and counting clockwise (this
 is the same as the order in which the windows are reported by the :ref:`kitten @ ls <at-ls>` command).
 
-The window id of the current window is available as the :envvar:`KITTY_WINDOW_ID` environment variable.
+The window id of the current window is available as the :envvar:`MIST_WINDOW_ID` environment variable.
 
 The field :code:`recent` refers to recently active windows in the currently active tab, with zero being the currently
 active window, one being the previously active window and so on.
@@ -491,7 +491,7 @@ def command_for_name(cmd_name: str) -> RemoteCommand:
     try:
         m = import_module(f'kitty.rc.{cmd_name}')
     except ImportError:
-        raise KeyError(f'Unknown kitty remote control command: {cmd_name}')
+        raise KeyError(f'Unknown mist remote control command: {cmd_name}')
     return cast(RemoteCommand, getattr(m, cmd_name))
 
 

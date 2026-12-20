@@ -49,7 +49,7 @@ opt(
 Controls the z-index layer on which the quick access terminal is displayed.
 On Linux, if you want the quick access terminal to inter operate with
 IME systems, you might need to change this to :code:`top`.
-See the documentation of the :option:`kitty +kitten panel --layer` for details.
+See the documentation of the :option:`mist +kitten panel --layer` for details.
 """,
 )
 
@@ -58,7 +58,7 @@ opt(
     '0.85',
     option_type='unit_float',
     long_text="""
-The background opacity of the window. This works the same as the kitty
+The background opacity of the window. This works the same as the mist
 option of the same name, it is present here as it has a different
 default value for the quick access terminal.
 """,
@@ -87,14 +87,14 @@ opt('margin_bottom', '0', option_type='int', long_text=help_of('margin_bottom'))
 opt(
     '+kitty_conf',
     '',
-    long_text='Path to config file to use for kitty when drawing the window. Can be specified multiple times. By default, the'
-    ' normal kitty.conf is used. Relative paths are resolved with respect to the kitty config directory.',
+    long_text='Path to config file to use for mist when drawing the window. Can be specified multiple times. By default, the'
+    ' normal mist.conf is used. Relative paths are resolved with respect to the mist config directory.',
 )
 
 opt(
     '+kitty_override',
     '',
-    long_text='Override individual kitty configuration options, can be specified multiple times.'
+    long_text='Override individual mist configuration options, can be specified multiple times.'
     ' Syntax: :italic:`kitty_override name=value`. For example: :code:`kitty_override font_size=20`.',
 )
 
@@ -167,7 +167,7 @@ terminal exits, instead of closing the tab or window.
 completion=type:special group:complete_kitty_listen_on
 Listen on the specified socket address for remote control messages. For example,
 :code:`unix:@quick-access` or :code:`unix:/tmp/quick-access`. Unlike the
-:opt:`listen_on` option in :file:`kitty.conf`, the process id of kitty
+:opt:`listen_on` option in :file:`mist.conf`, the process id of mist
 is not appended to the address. Note that this will be ignored unless
 :opt:`allow_remote_control` is enabled, which you can do via
 :opt:`kitty_override <kitten-quick_access_terminal.kitty_override>`.

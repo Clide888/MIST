@@ -622,7 +622,7 @@ def check_bypass(password: str, request_id: str, bypass_data: str) -> bool:
     if not password:
         # No bypass password configured, so bypassing confirmation is never allowed.
         # Note that the remote side knows the request id and can perform ECDH using
-        # KITTY_PUBLIC_KEY, so an empty password provides no authentication at all.
+        # MIST_PUBLIC_KEY, so an empty password provides no authentication at all.
         return False
     protocol, sep, bypass_data = bypass_data.partition(':')
     if protocol == 'kitty-1':

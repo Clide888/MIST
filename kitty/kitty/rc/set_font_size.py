@@ -22,7 +22,7 @@ class SetFontSize(RemoteCommand):
     short_desc = 'Set the font size in the active top-level OS window'
     desc = (
         'Sets the font size to the specified size, in pts. Note'
-        ' that in kitty all sub-windows in the same OS window'
+        ' that in mist all sub-windows in the same OS window'
         ' must have the same font size. A value of zero'
         ' resets the font size to default. Prefixing the value'
         ' with a :code:`+`, :code:`-`, :code:`*` or :code:`/` changes the font size by the specified'

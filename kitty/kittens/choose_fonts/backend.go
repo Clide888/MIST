@@ -32,10 +32,10 @@ type kitty_font_backend_type struct {
 func (k *kitty_font_backend_type) start() (err error) {
 	exe := utils.KittyExe()
 	if exe == "" {
-		exe = utils.Which("kitty")
+		exe = utils.Which("mist")
 	}
 	if exe == "" {
-		return fmt.Errorf("Failed to find the kitty executable, this kitten requires the kitty executable to be present. You can use the environment variable KITTY_PATH_TO_KITTY_EXE to specify the path to the kitty executable")
+		return fmt.Errorf("Failed to find the mist executable, this kitten requires the mist executable to be present. You can use the environment variable MIST_PATH_TO_KITTY_EXE to specify the path to the mist executable")
 	}
 
 	k.cmd = exec.Command(exe, "+runpy", "from kittens.choose_fonts.backend import main; main()")
@@ -70,16 +70,16 @@ func (k *kitty_font_backend_type) send(v any) error {
 	}
 	data, err := json.Marshal(v)
 	if err != nil {
-		return fmt.Errorf("Could not encode message to kitty with error: %w", err)
+		return fmt.Errorf("Could not encode message to mist with error: %w", err)
 	}
 	c := make(chan error)
 	go func() {
 		if _, err = k.to.Write(data); err != nil {
-			c <- fmt.Errorf("Failed to send message to kitty with I/O error: %w", err)
+			c <- fmt.Errorf("Failed to send message to mist with I/O error: %w", err)
 			return
 		}
 		if _, err = k.to.Write([]byte{'\n'}); err != nil {
-			c <- fmt.Errorf("Failed to send message to kitty with I/O error: %w", err)
+			c <- fmt.Errorf("Failed to send message to mist with I/O error: %w", err)
 			return
 		}
 		c <- nil
@@ -88,11 +88,11 @@ func (k *kitty_font_backend_type) send(v any) error {
 	case err := <-c:
 		return err
 	case <-time.After(k.timeout):
-		return fmt.Errorf("Timed out waiting to write to kitty font backend after %v", k.timeout)
+		return fmt.Errorf("Timed out waiting to write to mist font backend after %v", k.timeout)
 	case err := <-k.wait_for_exit:
 		k.exited = true
 		if err == nil {
-			err = fmt.Errorf("kitty font backend exited with no error while waiting for a response from it")
+			err = fmt.Errorf("mist font backend exited with no error while waiting for a response from it")
 		} else {
 			k.failed = true
 		}
@@ -113,7 +113,7 @@ func (k *kitty_font_backend_type) query(action string, cmd map[string]any, resul
 	c := make(chan error)
 	go func() {
 		if err := k.json_decoder.Decode(result); err != nil {
-			c <- fmt.Errorf("Failed to decode JSON from kitty with error: %w", err)
+			c <- fmt.Errorf("Failed to decode JSON from mist with error: %w", err)
 		}
 		c <- nil
 	}()
@@ -121,7 +121,7 @@ func (k *kitty_font_backend_type) query(action string, cmd map[string]any, resul
 	case err := <-c:
 		return err
 	case <-time.After(k.timeout):
-		return fmt.Errorf("Timed out waiting for response from kitty font backend after %v", k.timeout)
+		return fmt.Errorf("Timed out waiting for response from mist font backend after %v", k.timeout)
 	case err := <-k.wait_for_exit:
 		k.exited = true
 		if err == nil {
@@ -160,7 +160,7 @@ func (k *kitty_font_backend_type) release() (err error) {
 			}
 		case <-time.After(timeout):
 			k.failed = true
-			err = fmt.Errorf("Timed out waiting for kitty font backend to exit for %v", timeout)
+			err = fmt.Errorf("Timed out waiting for mist font backend to exit for %v", timeout)
 		}
 	}
 	os.Stderr.WriteString(k.stderr.String())

@@ -105,7 +105,7 @@ def foot_cmd(d: str, cmd: list[str], s: Settings) -> list[str]:
 
 def kitty_cmd(d: str, cmd: list[str], s: Settings) -> list[str]:
     conf = write_file(
-        os.path.join(d, 'kitty.conf'),
+        os.path.join(d, 'mist.conf'),
         '\n'.join(
             (
                 f'font_family family="{s.font_family}"',

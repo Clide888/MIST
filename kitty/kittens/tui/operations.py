@@ -422,7 +422,7 @@ def restore_colors() -> str:
 
 @cmd
 def overlay_ready() -> str:
-    return '\x1bP@kitty-overlay-ready|\x1b\\'
+    return '\x1bP@mist-overlay-ready|\x1b\\'
 
 
 @cmd

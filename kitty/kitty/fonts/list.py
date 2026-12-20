@@ -40,5 +40,5 @@ def main(argv: Sequence[str]) -> None:
     argv = list(argv)
     if '--psnames' in argv:
         argv.remove('--psnames')
-    os.environ['KITTY_PATH_TO_KITTY_EXE'] = kitty_exe()
+    os.environ['MIST_PATH_TO_KITTY_EXE'] = kitty_exe()
     os.execlp(kitten_exe(), 'kitten', 'choose-fonts')

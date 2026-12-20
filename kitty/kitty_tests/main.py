@@ -173,7 +173,7 @@ class GoProc:
         self.label = label
 
         env = os.environ.copy()
-        env['KITTY_PATH_TO_KITTY_EXE'] = kitty_exe()
+        env['MIST_PATH_TO_KITTY_EXE'] = kitty_exe()
         # The simd experiment is needed for the simd package used by tools/simdstring
         experiments = [x for x in env.get('GOEXPERIMENT', '').split(',') if x]
         if 'simd' not in experiments and 'nosimd' not in experiments:
@@ -303,7 +303,7 @@ def env_for_python_tests() -> Iterator[None]:
             KT_ORIGINAL_HOME=os.path.expanduser('~'),
             USERPROFILE=tdir,
             PATH=path,
-            TERM='xterm-kitty',
+            TERM='xterm-mist',
             XDG_CONFIG_HOME=os.path.join(tdir, '.config'),
             XDG_CONFIG_DIRS=os.path.join(tdir, '.config'),
             XDG_DATA_DIRS=os.path.join(tdir, '.local', 'xdg'),

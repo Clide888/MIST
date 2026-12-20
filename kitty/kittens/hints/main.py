@@ -57,7 +57,7 @@ class Mark:
 def parse_hints_args(args: list[str]) -> tuple[HintsCLIOptions, list[str]]:
     from kitty.cli import parse_args
 
-    return parse_args(args, OPTIONS, usage, help_text, 'kitty +kitten hints', result_class=HintsCLIOptions)
+    return parse_args(args, OPTIONS, usage, help_text, 'mist +kitten hints', result_class=HintsCLIOptions)
 
 
 def custom_marking() -> None:
@@ -94,10 +94,10 @@ for the operating system. Various special values are supported:
 
 :code:`default`
     run the default open program. Note that when using the hyperlink :code:`--type`
-    the default is to use the kitty :doc:`hyperlink handling </open_actions>` facilities.
+    the default is to use the mist :doc:`hyperlink handling </open_actions>` facilities.
 
 :code:`launch`
-    run :doc:`/launch` to open the program in a new kitty tab, window, overlay, etc.
+    run :doc:`/launch` to open the program in a new mist tab, window, overlay, etc.
     For example::
 
         --program "launch --type=tab vim"
@@ -135,35 +135,35 @@ default=self
 type=choice
 choices=self,window,tab,os_window,background,remote-control
 Where to perform the action on matched errors. :code:`self` means the current
-window, :code:`window` a new kitty window, :code:`tab` a new tab,
+window, :code:`window` a new mist window, :code:`tab` a new tab,
 :code:`os_window` a new OS window and :code:`background` run in the background.
-:code:`remote-control` is like background but the program can use kitty remote control
+:code:`remote-control` is like background but the program can use mist remote control
 without needing to turn on remote control globally.
 The actual action is whatever arguments are provided to the kitten, for
 example:
 :code:`kitten hints --type=linenum --linenum-action=tab vim +{line} {path}`
 will open the matched path at the matched line number in vim in
-a new kitty tab. Note that in order to use :option:`--program` to copy or paste
+a new mist tab. Note that in order to use :option:`--program` to copy or paste
 the provided arguments, you need to use the special value :code:`self`.
 
 
 --url-prefixes
 default=default
 Comma separated list of recognized URL prefixes. Defaults to the list of
-prefixes defined by the :opt:`url_prefixes` option in :file:`kitty.conf`.
+prefixes defined by the :opt:`url_prefixes` option in :file:`mist.conf`.
 
 
 --url-excluded-characters
 default=default
 Characters to exclude when matching URLs. Defaults to the list of characters
-defined by the :opt:`url_excluded_characters` option in :file:`kitty.conf`.
+defined by the :opt:`url_excluded_characters` option in :file:`mist.conf`.
 The syntax for this option is the same as for :opt:`url_excluded_characters`.
 
 
 --word-characters
 Characters to consider as part of a word. In addition, all characters marked as
 alphanumeric in the Unicode database will be considered as word characters.
-Defaults to the :opt:`select_by_word_characters` option from :file:`kitty.conf`.
+Defaults to the :opt:`select_by_word_characters` option from :file:`mist.conf`.
 
 
 --minimum-match-length
@@ -262,7 +262,7 @@ color automatically.
 
 
 --customize-processing
-Name of a python file in the kitty config directory which will be imported to
+Name of a python file in the mist config directory which will be imported to
 provide custom implementations for pattern finding and performing actions
 on selected matches. You can also specify absolute paths to load the script from
 elsewhere. See {hints_url} for details.
@@ -433,7 +433,7 @@ def handle_result(args: list[str], data: dict[str, Any], target_window_id: int, 
 
 
 if __name__ == '__main__':
-    # Run with kitty +kitten hints
+    # Run with mist +kitten hints
     main(sys.argv)
 elif __name__ == '__doc__':
     cd = sys.cli_docs  # type: ignore

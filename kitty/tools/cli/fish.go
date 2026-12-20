@@ -17,7 +17,7 @@ func fish_completion_script(commands []string) (string, error) {
 	// One command in fish requires one completion script.
 	// Usage: kitten __complete__ setup fish [kitty|kitten|clone-in-kitty]
 	all_commands := map[string]bool{
-		"kitty":          true,
+		"mist":           true,
 		"clone-in-kitty": true,
 		"kitten":         true,
 	}

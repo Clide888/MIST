@@ -23,7 +23,7 @@ Key to press to end the broadcast session.
     + '\n\n'
     + MATCH_TAB_OPTION.replace('--match -m', '--match-tab -t')
 ).format
-help_text = 'Broadcast typed text to kitty windows. By default text is sent to all windows, unless one of the matching options is specified'
+help_text = 'Broadcast typed text to mist windows. By default text is sent to all windows, unless one of the matching options is specified'
 usage = '[initial text to send ...]'
 
 
@@ -38,4 +38,4 @@ elif __name__ == '__doc__':
     cd['usage'] = usage
     cd['options'] = OPTIONS
     cd['help_text'] = help_text
-    cd['short_desc'] = 'Broadcast typed text to kitty windows'
+    cd['short_desc'] = 'Broadcast typed text to mist windows'

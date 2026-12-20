@@ -1,7 +1,7 @@
 #!/bin/zsh
 #
 # Enables integration between zsh and kitty based on KITTY_SHELL_INTEGRATION.
-# The latter is set by kitty based on kitty.conf.
+# The latter is set by mist based on mist.conf.
 #
 # This is an autoloadable function. It's invoked automatically in shells
 # directly spawned by kitty but not in any other shells. For example, running
@@ -100,27 +100,27 @@ _ksi_deferred_init() {
 
     # The directory where kitty-integration is located: /.../shell-integration/zsh.
     builtin local self_dir="${functions_source[_ksi_deferred_init]:A:h}"
-    # The directory with _kitty. We store it in a directory of its own rather than
+    # The directory with _mist. We store it in a directory of its own rather than
     # in $self_dir because we are adding it to fpath and we don't want any other
     # files to be accidentally autoloadable.
     builtin local comp_dir="$self_dir/completions"
 
     # Enable completions for `kitty` command.
-    if (( ! opt[(Ie)no-complete] )) && [[ -r $comp_dir/_kitty ]]; then
+    if (( ! opt[(Ie)no-complete] )) && [[ -r $comp_dir/_mist ]]; then
         if (( $+functions[compdef] )); then
             # If compdef is defined, then either compinit has already run or it's
             # a shim that records all calls for the purpose of replaying them after
             # compinit. Either way we clobber the existing completion for kitty and
             # install our own.
-            builtin unset "functions[_kitty]"
-            builtin autoload -Uz -- $comp_dir/_kitty
-            compdef _kitty kitty
-            compdef _kitty clone-in-kitty
-            compdef _kitty kitten
+            builtin unset "functions[_mist]"
+            builtin autoload -Uz -- $comp_dir/_mist
+            compdef _mist mist
+            compdef _mist clone-in-kitty
+            compdef _mist kitten
         fi
 
         # If compdef is not set, compinit has not run yet. In this case we must
-        # add our completions directory to fpath so that _kitty gets picked up by
+        # add our completions directory to fpath so that _mist gets picked up by
         # compinit.
         #
         # We extend fpath even if compinit has run because it might run again.
@@ -411,7 +411,7 @@ _ksi_deferred_init() {
     builtin alias edit-in-kitty="kitten edit-in-kitty"
 
     if (( ! opt[(Ie)no-sudo] )) ; then
-        if [[ -n "$TERMINFO" && ! ( -r "/usr/share/terminfo/x/xterm-kitty" || -r "/usr/share/terminfo/78/xterm-kitty" ) ]]; then
+        if [[ -n "$TERMINFO" && ! ( -r "/usr/share/terminfo/x/xterm-mist" || -r "/usr/share/terminfo/78/xterm-mist" ) ]]; then
             sudo() {
                 # Ensure terminfo is available in sudo
                 builtin local cannot_set_env_var="n"

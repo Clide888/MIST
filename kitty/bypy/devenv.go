@@ -415,7 +415,7 @@ func build(args []string) {
 		fmt.Fprintln(os.Stderr, "The following build command failed:", python, strings.Join(args, " "))
 		exit(err)
 	}
-	fmt.Println("Build successful. Run kitty as: kitty/launcher/kitty")
+	fmt.Println("Build successful. Run mist as: kitty/launcher/mist")
 }
 
 func docs(args []string) {

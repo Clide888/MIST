@@ -15,9 +15,9 @@ import (
 var _ = fmt.Print
 
 func zsh_completion_script(commands []string) (string, error) {
-	return `#compdef kitty
+	return `#compdef mist
 
-_kitty() {
+_mist() {
     (( ${+commands[kitten]} )) || builtin return
     builtin local src cmd=${(F)words:0:$CURRENT}
     # Send all words up to the word the cursor is currently on.
@@ -26,9 +26,9 @@ _kitty() {
 }
 
 if (( $+functions[compdef] )); then
-    compdef _kitty kitty
-    compdef _kitty clone-in-kitty
-    compdef _kitty kitten
+    compdef _mist mist
+    compdef _mist clone-in-kitty
+    compdef _mist kitten
 fi
 `, nil
 }
@@ -110,11 +110,11 @@ func serialize(completions *Completions, f *markup.Context, screen_width int) ([
 	} else {
 		if len(completions.Groups) > 0 {
 			// Respect the user's description format, falling back to bold group titles
-			fmt.Fprintln(&output, "builtin local _kitty_fmt _kitty_expl")
-			output.WriteString(`builtin zstyle -s ":completion:${curcontext}:descriptions" format _kitty_fmt || _kitty_fmt='%B%d%b'` + "\n")
+			fmt.Fprintln(&output, "builtin local _mist_fmt _mist_expl")
+			output.WriteString(`builtin zstyle -s ":completion:${curcontext}:descriptions" format _mist_fmt || _mist_fmt='%B%d%b'` + "\n")
 		}
 		for _, mg := range completions.Groups {
-			fmt.Fprintln(&output, "builtin zformat -f _kitty_expl \"$_kitty_fmt\"", utils.QuoteStringForSH("d:"+mg.Title))
+			fmt.Fprintln(&output, "builtin zformat -f _mist_expl \"$_mist_fmt\"", utils.QuoteStringForSH("d:"+mg.Title))
 			cmd := strings.Builder{}
 			escape_ourselves := mg.IsFiles // zsh quoting quotes a leading ~/ in filenames which is wrong
 			cmd.WriteString("compadd -U ")
@@ -123,7 +123,7 @@ func serialize(completions *Completions, f *markup.Context, screen_width int) ([
 			}
 			cmd.WriteString("-J ")
 			cmd.WriteString(utils.QuoteStringForSH(mg.Title))
-			cmd.WriteString(` -X "$_kitty_expl"`)
+			cmd.WriteString(` -X "$_mist_expl"`)
 			if mg.NoTrailingSpace {
 				cmd.WriteString(" -S ''")
 			}

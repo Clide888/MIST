@@ -62,7 +62,7 @@ PROCESS_EXITED = b'process-exited'
 # text the program outputs nor the program can report the exit status of the
 # program. The token is not in the environment as the program can read the
 # environment of the kitten from /proc.
-PROCESS_EXIT_TOKEN_FD_ENV_VAR = 'KITTY_PROCESS_EXIT_TOKEN_FD'
+PROCESS_EXIT_TOKEN_FD_ENV_VAR = 'MIST_PROCESS_EXIT_TOKEN_FD'
 # Reply to the feature detection query, lists the states and kinds we accept
 QUERY_REPLY = '{};?:states={}:kinds={}'.format(OSC_CODE, ','.join(s.value for s in State), ','.join(k.value for k in Kind))
 # Records that are dropped when the process exits or a new shell prompt begins

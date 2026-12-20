@@ -1186,7 +1186,7 @@ class Tab:  # {{{
         fenv: dict[str, str] = {}
         if env:
             fenv.update(env)
-        fenv['KITTY_WINDOW_ID'] = str(next_window_id())
+        fenv['MIST_WINDOW_ID'] = str(next_window_id())
         pwid = platform_window_id(self.os_window_id)
         if pwid is not None:
             fenv['WINDOWID'] = str(pwid)
@@ -1293,7 +1293,7 @@ class Tab:  # {{{
         is made modal only once all the windows of the session are created, see
         startup().
         """
-        # Aera: at most one terminal session per application window. A plain
+        # Mist: at most one terminal session per application window. A plain
         # terminal launch (not an overlay, dock or floating window) into a tab
         # that already has a main window opens a brand new application (OS)
         # window instead of stacking a second terminal in this one.
@@ -1872,7 +1872,7 @@ class TabManager:  # {{{
         self.recent_title_bar_mouse_events = MouseEvents()
         self.wm_name = wm_name
         self.args = args
-        self.tab_bar_hidden = True  # Aera: there is never a tab bar
+        self.tab_bar_hidden = True  # Mist: there is never a tab bar
         self.tabs: list[Tab] = []
         self.active_tab_history: Deque[int] = deque()
         self.tab_bar = TabBar(self.os_window_id)
@@ -1893,7 +1893,7 @@ class TabManager:  # {{{
 
     @update_tab_bar_visibility
     def add_tabs_from_session(self, session: SessionType, session_name: str = '') -> None:
-        # Aera: a session maps onto a single terminal per application window —
+        # Mist: a session maps onto a single terminal per application window —
         # only the first tab and its first window are restored
         if session.tabs:
             session.tabs[0].windows[:] = session.tabs[0].windows[:1]
@@ -2372,7 +2372,7 @@ class TabManager:  # {{{
         title: str = '',
     ) -> Tab:
         if self.tabs:
-            # Aera: only one tab (one terminal session) per application window.
+            # Mist: only one tab (one terminal session) per application window.
             # Callers that would create additional tabs get the existing one.
             return self.tabs[self._active_tab_idx] if 0 <= self._active_tab_idx < len(self.tabs) else self.tabs[0]
         idx = len(self.tabs)
@@ -3069,7 +3069,7 @@ class TabManager:  # {{{
         at = self.active_tab
         for tab in self:
             tab.apply_options(at is tab)
-        self.tab_bar_hidden = True  # Aera: there is never a tab bar
+        self.tab_bar_hidden = True  # Mist: there is never a tab bar
         self.tab_bar.apply_options()
         self.update_tab_bar_data()
         self.layout_tab_bar()

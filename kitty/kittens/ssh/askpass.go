@@ -31,7 +31,7 @@ func trigger_ask(name string) int {
 		return fatal(err)
 	}
 	defer term.Close()
-	_, err = term.WriteString("\x1bP@kitty-ask|" + name + "\x1b\\")
+	_, err = term.WriteString("\x1bP@mist-ask|" + name + "\x1b\\")
 	if err != nil {
 		return fatal(err)
 	}
@@ -93,11 +93,11 @@ func RunSSHAskpass() int {
 
 	// Auto-fill from ssh.conf if configured
 	if !is_confirm && !is_fingerprint_check {
-		host := os.Getenv("KITTY_SSH_ASKPASS_HOST")
-		user := os.Getenv("KITTY_SSH_ASKPASS_USER")
+		host := os.Getenv("MIST_SSH_ASKPASS_HOST")
+		user := os.Getenv("MIST_SSH_ASKPASS_USER")
 		if host != "" {
 			var overrides []string
-			_ = json.Unmarshal([]byte(os.Getenv("KITTY_SSH_ASKPASS_OVERRIDES")), &overrides)
+			_ = json.Unmarshal([]byte(os.Getenv("MIST_SSH_ASKPASS_OVERRIDES")), &overrides)
 			if cfg, _, err := load_config(host, user, overrides); err == nil && cfg != nil {
 				if err = resolve_secrets(cfg, false); err != nil {
 					return fatal(err)

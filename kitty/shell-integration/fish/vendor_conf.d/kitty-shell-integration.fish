@@ -3,10 +3,10 @@
 # To use fish's autoloading feature, kitty prepends the vendored integration script directory to XDG_DATA_DIRS.
 # The original paths needs to be restored here to not affect other programs.
 # In particular, if the original XDG_DATA_DIRS does not exist, it needs to be removed.
-if set -q KITTY_FISH_XDG_DATA_DIR
+if set -q MIST_FISH_XDG_DATA_DIR
     if set -q XDG_DATA_DIRS
         set --global --export --path XDG_DATA_DIRS "$XDG_DATA_DIRS"
-        if set --local index (contains --index "$KITTY_FISH_XDG_DATA_DIR" $XDG_DATA_DIRS)
+        if set --local index (contains --index "$MIST_FISH_XDG_DATA_DIR" $XDG_DATA_DIRS)
             set --erase --global XDG_DATA_DIRS[$index]
             test -n "$XDG_DATA_DIRS" || set --erase --global XDG_DATA_DIRS
         end
@@ -14,29 +14,29 @@ if set -q KITTY_FISH_XDG_DATA_DIR
             set --global --export --unpath XDG_DATA_DIRS "$XDG_DATA_DIRS"
         end
     end
-    set --erase KITTY_FISH_XDG_DATA_DIR
+    set --erase MIST_FISH_XDG_DATA_DIR
 end
 
 status is-interactive || exit 0
 not functions -q __ksi_schedule || exit 0
 # Check fish version 3.3.0+ efficiently and fallback to check the minimum working version 3.2.0, exit on outdated versions.
-# "Warning: Update fish to version 3.3.0+ to enable kitty shell integration.\n"
+# "Warning: Update fish to version 3.3.0+ to enable mist shell integration.\n"
 set -q fish_killring || set -q status_generation || string match -qnv "3.1.*" "$version"
 or echo -en \eP@kitty-print\|V2FybmluZzogVXBkYXRlIGZpc2ggdG8gdmVyc2lvbiAzLjMuMCsgdG8gZW5hYmxlIGtpdHR5IHNoZWxsIGludGVncmF0aW9uLgo=\e\\ && exit 0 || exit 0
 
 
-if test -n "$KITTY_SI_RUN_COMMAND_AT_STARTUP"
-    printf '\e]2;%s\a' (string replace -ra '[\x00-\x1F\x7F]' '' -- "$KITTY_SI_RUN_COMMAND_AT_STARTUP")
-    set --local _krcs "$KITTY_SI_RUN_COMMAND_AT_STARTUP"
-    set --erase KITTY_SI_RUN_COMMAND_AT_STARTUP
+if test -n "$MIST_SI_RUN_COMMAND_AT_STARTUP"
+    printf '\e]2;%s\a' (string replace -ra '[\x00-\x1F\x7F]' '' -- "$MIST_SI_RUN_COMMAND_AT_STARTUP")
+    set --local _krcs "$MIST_SI_RUN_COMMAND_AT_STARTUP"
+    set --erase MIST_SI_RUN_COMMAND_AT_STARTUP
     eval "$_krcs"
 end
 
 function __ksi_schedule --on-event fish_prompt -d "Setup kitty integration after other scripts have run, we hope"
     functions --erase __ksi_schedule
-    test -n "$KITTY_SHELL_INTEGRATION" || return 0
-    set --local _ksi (string split " " -- "$KITTY_SHELL_INTEGRATION")
-    set --erase KITTY_SHELL_INTEGRATION
+    test -n "$MIST_SHELL_INTEGRATION" || return 0
+    set --local _ksi (string split " " -- "$MIST_SHELL_INTEGRATION")
+    set --erase MIST_SHELL_INTEGRATION
     if test -n "$SSH_KITTEN_KITTY_DIR"
         if not contains -- "$SSH_KITTEN_KITTY_DIR" "$PATH"
             if not type kitten 2> /dev/null > /dev/null
@@ -141,7 +141,7 @@ function __ksi_schedule --on-event fish_prompt -d "Setup kitty integration after
     # for sudo/run0 it will be clobbered by us, so only install these if they are not already functions
     if not contains "no-sudo" $_ksi
         and test -n "$TERMINFO"
-        and not test -r "/usr/share/terminfo/x/xterm-kitty" -o -r "/usr/share/terminfo/78/xterm-kitty"
+        and not test -r "/usr/share/terminfo/x/xterm-mist" -o -r "/usr/share/terminfo/78/xterm-mist"
         if test "file" = (type -t sudo 2> /dev/null || echo "x")
             # Ensure terminfo is available in sudo
             function sudo
@@ -195,14 +195,14 @@ function __ksi_schedule --on-event fish_prompt -d "Setup kitty integration after
     end
 
     # Handle clone launches
-    if test -n "$KITTY_IS_CLONE_LAUNCH"
+    if test -n "$MIST_IS_CLONE_LAUNCH"
         set --local orig_conda_env "$CONDA_DEFAULT_ENV"
-        eval "$KITTY_IS_CLONE_LAUNCH"
+        eval "$MIST_IS_CLONE_LAUNCH"
         set --local venv "$VIRTUAL_ENV/bin/activate.fish"
         set --global _ksi_sourced
         function _ksi_s_is_ok
             test -z "$_ksi_sourced"
-            and string match -q -- "*,$argv[1],*" "$KITTY_CLONE_SOURCE_STRATEGIES"
+            and string match -q -- "*,$argv[1],*" "$MIST_CLONE_SOURCE_STRATEGIES"
             and return 0
             return 1
         end
@@ -219,16 +219,16 @@ function __ksi_schedule --on-event fish_prompt -d "Setup kitty integration after
             conda activate "$CONDA_DEFAULT_ENV"
         end
         if _ksi_s_is_ok "env_var"
-            and test -n "$KITTY_CLONE_SOURCE_CODE"
+            and test -n "$MIST_CLONE_SOURCE_CODE"
             set _ksi_sourced "y"
-            eval "$KITTY_CLONE_SOURCE_CODE"
+            eval "$MIST_CLONE_SOURCE_CODE"
         end
         if _ksi_s_is_ok "path"
-            and test -r "$KITTY_CLONE_SOURCE_PATH"
+            and test -r "$MIST_CLONE_SOURCE_PATH"
             set _ksi_sourced "y"
-            source "$KITTY_CLONE_SOURCE_PATH"
+            source "$MIST_CLONE_SOURCE_PATH"
         end
-        set --erase KITTY_IS_CLONE_LAUNCH KITTY_CLONE_SOURCE_STRATEGIES _ksi_sourced
+        set --erase MIST_IS_CLONE_LAUNCH MIST_CLONE_SOURCE_STRATEGIES _ksi_sourced
         functions --erase _ksi_s_is_ok
 
         # Ensure PATH has no duplicate entries

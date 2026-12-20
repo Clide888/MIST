@@ -98,7 +98,7 @@ available or broken, using an alternate interpreter can be useful.
 
 opt(
     'remote_dir',
-    '.local/share/kitty-ssh-kitten',
+    '.local/share/mist-ssh-kitten',
     long_text="""
 The location on the remote host where the files needed for this kitten are
 installed. Relative paths are resolved with respect to :code:`$HOME`. Absolute
@@ -142,7 +142,7 @@ opt(
     long_text="""
 Control the shell integration on the remote host. See :ref:`shell_integration`
 for details on how this setting works. The special value :code:`inherited` means
-use the setting from :file:`kitty.conf`. This setting is useful for overriding
+use the setting from :file:`mist.conf`. This setting is useful for overriding
 integration on a per-host basis.
 """,
 )
@@ -193,7 +193,7 @@ opt(
     long_text="""
 Specify a color scheme to use when connecting to the remote host. If this option
 ends with :code:`.conf`, it is assumed to be the name of a config file to load
-from the kitty config directory, otherwise it is assumed to be the name of a
+from the mist config directory, otherwise it is assumed to be the name of a
 color theme to load via the :doc:`themes kitten </kittens/themes>`. Note that
 only colors applying to the text/background are changed, other config settings
 in the .conf files/themes are ignored. To use different color schemes depending
@@ -212,7 +212,7 @@ operating system is in dark mode. Uses the same syntax as
 and :opt:`kitten-ssh.color_scheme_no_preference` for light mode and when the
 operating system has no preference. When the operating system switches between
 modes, the colors of the remote session switch accordingly, just as for
-:ref:`automatic color themes <auto_color_scheme>` in kitty itself. For a mode
+:ref:`automatic color themes <auto_color_scheme>` in mist itself. For a mode
 with no color scheme specified, :opt:`kitten-ssh.color_scheme` is used, and if
 that is also not specified, the colors from kitty for that mode are used. For
 example::
@@ -220,7 +220,7 @@ example::
     color_scheme_dark Solarized Dark
     color_scheme_light Solarized Light
 
-Requires the ssh kitten to be run in kitty, outside of terminal multiplexers
+Requires the ssh kitten to be run in mist, outside of terminal multiplexers
 such as tmux. Otherwise, only :opt:`kitten-ssh.color_scheme` is used.
 """,
 )
@@ -254,7 +254,7 @@ Make :program:`kitten` available on the remote host. Useful to run kittens such
 as the :doc:`icat kitten </kittens/icat>` to display images or the
 :doc:`transfer file kitten </kittens/transfer>` to transfer files. Only works if
 the remote host has an architecture for which :link:`pre-compiled kitten binaries
-<https://github.com/kovidgoyal/kitty/releases>` are available. Note that kitten
+<https://github.com/kovidgoyal/mist/releases>` are available. Note that kitten
 is not actually copied to the remote host, instead a small bootstrap script is
 copied which will download and run kitten when kitten is first executed on the
 remote host. A value of :code:`if-needed` means kitten is installed only if not
@@ -274,10 +274,10 @@ opt(
     'yes',
     option_type='to_bool',
     long_text="""
-Within a single kitty instance, all connections to a particular server can be
+Within a single mist instance, all connections to a particular server can be
 shared. This reduces startup latency for subsequent connections and means that
 you have to enter the password only once. Under the hood, it uses SSH
-ControlMasters and these are automatically cleaned up by kitty when it quits.
+ControlMasters and these are automatically cleaned up by mist when it quits.
 You can map a shortcut to :ac:`close_shared_ssh_connections` to disconnect all
 active shared connections.
 """,
@@ -289,12 +289,12 @@ opt(
     choices=('unless-set', 'ssh', 'native'),
     long_text="""
 Control the program SSH uses to ask for passwords or confirmation of host keys
-etc. The default is to use kitty's native :program:`askpass`, unless the
+etc. The default is to use mist's native :program:`askpass`, unless the
 :envvar:`SSH_ASKPASS` environment variable is set. Set this option to
 :code:`ssh` to not interfere with the normal ssh askpass mechanism at all, which
 typically means that ssh will prompt at the terminal. Set it to :code:`native`
-to always use kitty's native, built-in askpass implementation. Note that not
-using the kitty askpass implementation means that SSH might need to use the
+to always use mist's native, built-in askpass implementation. Note that not
+using the mist askpass implementation means that SSH might need to use the
 terminal before the connection is established, so the kitten cannot use the
 terminal to send data without an extra roundtrip, adding to initial connection
 latency.
@@ -317,11 +317,11 @@ opt(
     'no',
     option_type='to_bool',
     long_text="""
-Forward the kitty remote control socket to the remote host. This allows using the kitty
+Forward the mist remote control socket to the remote host. This allows using the mist
 remote control facilities from the remote host. WARNING: This allows any software
 on the remote host full access to the local computer, so only do it for trusted remote hosts.
 Note that this does not work with abstract UNIX sockets such as :file:`@mykitty` because of SSH limitations.
-This option uses SSH socket forwarding to forward the socket pointed to by the :envvar:`KITTY_LISTEN_ON`
+This option uses SSH socket forwarding to forward the socket pointed to by the :envvar:`MIST_LISTEN_ON`
 environment variable.
 """,
 )

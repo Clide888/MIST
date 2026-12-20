@@ -57,7 +57,7 @@ fluid_live_resize(const OSWindow *os_window) {
            os_window->viewport_width > 0 && os_window->viewport_height > 0;
 }
 
-// Aera: whether the foreground process of this OS window's active session is
+// Mist: whether the foreground process of this OS window's active session is
 // listed in excluded_processes. Detection happens off the render path (see
 // window.py); gates here only read the cached flag.
 static bool
@@ -993,7 +993,7 @@ create_cell_vao(void) {
         alloc_vao_buffer(vao_idx, program_uniform_block(CELL_PROGRAM, "CellRenderData").size, rb, GPU_UPDATE_EVERY_USE);
     }
 
-    // Aera typing animation: one birth timestamp per cell, uploaded together
+    // Mist typing animation: one birth timestamp per cell, uploaded together
     // with the cell data, see cell_prepare_to_render()
     add_buffer_to_vao(vao_idx, GPU_BUFFER_VERTEX); // cell_birth_buffer
     A("cell_birth", 1, GPU_ATTRIB_U32, 0, sizeof(uint32_t));
@@ -1098,7 +1098,7 @@ cell_update_uniform_block(
         float bg_opacities0, bg_opacities1, bg_opacities2, bg_opacities3, bg_opacities4, bg_opacities5, bg_opacities6, bg_opacities7;
         uint32_t num_skip_rects;
 
-        // Aera typing animation, see CellRenderData in background.slang
+        // Mist typing animation, see CellRenderData in background.slang
         uint32_t anim_now, anim_duration;
         float anim_intensity, anim_pad;
     };
@@ -1124,7 +1124,7 @@ cell_update_uniform_block(
     // Built in local memory as it is copied into the buffers for the smooth
     // scroll region passes as well, and the mapped buffers are write only
     struct GPUCellRenderData crd_data = {0}, *rd = &crd_data;
-    // Aera typing animation parameters; anim_duration 0 disables the fade in the shader
+    // Mist typing animation parameters; anim_duration 0 disables the fade in the shader
     rd->anim_now = (uint32_t)(now / 1000000);
     const bool anim_active = OPT(typing_animation) && !screen->effects_excluded;
     rd->anim_duration = anim_active ? (uint32_t)MAX(0.0, OPT(typing_animation_duration)) : 0;
@@ -1405,7 +1405,7 @@ cell_prepare_to_render(ssize_t vao_idx, Screen *screen, FONTS_DATA_HANDLE fonts_
     const bool smooth_scroll_changed = screen_prepare_smooth_scroll_render(screen);
     const size_t num_strip_cells = screen->smooth_scroll_render.num_strip_cells;
 
-    // Aera typing animation: cell data is written to a CPU staging buffer first
+    // Mist typing animation: cell data is written to a CPU staging buffer first
     // so changed cells can be detected against a shadow copy (the GPU mapping is
     // write-only). Changed cells get a birth timestamp; on scroll the shadow and
     // timestamps shift in lockstep with the line buffer so only genuine edits
@@ -2757,7 +2757,7 @@ draw_cells(
             const double dt = (double)(now - os_window->fluid.at) / 1e9;
             const double tau = MAX(1.0, (double)OPT(fluid_resize_smoothing)) / 1000.0;
             if (effects_excluded_for_os_window(os_window)) {
-                // Aera: excluded foreground process → snap instead of interpolating
+                // Mist: excluded foreground process → snap instead of interpolating
                 os_window->fluid.scale = s_target;
             } else {
                 os_window->fluid.scale += (s_target - os_window->fluid.scale) * (float)(1.0 - exp(-dt / tau));

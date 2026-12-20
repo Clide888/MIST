@@ -78,7 +78,7 @@ typedef struct Options {
     int cursor_trail_start_threshold_x;
     int cursor_trail_start_threshold_y;
     bool cursor_trail_only_at_prompt;
-    // Aera typing animations (render layer only), see shaders.c
+    // Mist typing animations (render layer only), see shaders.c
     bool typing_animation;
     float typing_animation_duration, typing_animation_intensity;
     bool cursor_motion_fade;

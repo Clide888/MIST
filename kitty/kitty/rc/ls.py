@@ -29,7 +29,7 @@ class LS(RemoteCommand):
         ' of :italic:`tabs`. Each tab has its own :italic:`id`, a :italic:`title` and a list of :italic:`windows`.'
         ' Each window has an :italic:`id`, :italic:`title`, :italic:`current working directory`, :italic:`process id (PID)`,'
         ' :italic:`command-line` and :italic:`environment` of the process running in the window. Additionally, when'
-        ' running the command inside a kitty window, that window can be identified by the :italic:`is_self` parameter.\n\n'
+        ' running the command inside a mist window, that window can be identified by the :italic:`is_self` parameter.\n\n'
         'You can use these criteria to select windows/tabs for the other commands.\n\n'
         'You can limit the windows/tabs in the output by using the :option:`--match` and :option:`--match-tab` options.'
     )
@@ -49,7 +49,7 @@ Only list the window this command is run in.
 type=choices
 choices=json,session
 default=json
-Output in JSON or kitty session format
+Output in JSON or mist session format
 """
         + '\n\n'
         + MATCH_WINDOW_OPTION

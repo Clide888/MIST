@@ -70,9 +70,9 @@ class KittenUI:
         if running_in_kitty():
             return
         if self.allow_remote_control:
-            self.to = os.environ.get('KITTY_LISTEN_ON', '')
+            self.to = os.environ.get('MIST_LISTEN_ON', '')
             if not self.to:
-                raise ValueError('Remote control not enabled, this kitten should be run via a map in kitty.conf, not from the command line')
+                raise ValueError('Remote control not enabled, this kitten should be run via a map in mist.conf, not from the command line')
             self.rc_fd = int(self.to.partition(':')[-1])
             os.set_inheritable(self.rc_fd, False)
         if (self.remote_control_password or self.remote_control_password == '') and not self.password:
@@ -93,11 +93,11 @@ class KittenUI:
             if enable:
                 os.set_inheritable(self.rc_fd, True)
                 if self.password:
-                    os.environ['KITTY_RC_PASSWORD'] = self.password
+                    os.environ['MIST_RC_PASSWORD'] = self.password
             else:
                 os.set_inheritable(self.rc_fd, False)
                 if self.password:
-                    os.environ.pop('KITTY_RC_PASSWORD', None)
+                    os.environ.pop('MIST_RC_PASSWORD', None)
 
     def remote_control(self, cmd: str | Sequence[str], **kw: Any) -> Any:
         if not self.allow_remote_control:

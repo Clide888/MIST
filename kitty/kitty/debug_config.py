@@ -330,7 +330,7 @@ def debug_config(opts: KittyOpts | None = None, global_shortcuts: dict[str, Sing
             for fl in flines[1:]:
                 p(' ' * 9, fl)
     p(green('Paths:'))
-    p(yellow('  kitty:'), os.path.realpath(kitty_exe()))
+    p(yellow('  mist:'), os.path.realpath(kitty_exe()))
     p(yellow('  base dir:'), kitty_base_dir)
     p(yellow('  extensions dir:'), extensions_dir)
     p(yellow('  system shell:'), shell_path)
@@ -343,7 +343,7 @@ def debug_config(opts: KittyOpts | None = None, global_shortcuts: dict[str, Sing
         p(' ', '\n  '.join(opts.config_overrides))
     compare_opts(opts, global_shortcuts, p)
     p()
-    p(green('Important environment variables seen by the kitty process:'))
+    p(green('Important environment variables seen by the mist process:'))
 
     def penv(k: str) -> None:
         v = os.environ.get(k)
@@ -351,7 +351,7 @@ def debug_config(opts: KittyOpts | None = None, global_shortcuts: dict[str, Sing
             p('\t' + k.ljust(35), styled(v, dim=True))
 
     for k in (
-        'PATH LANG KITTY_CONFIG_DIRECTORY KITTY_CACHE_DIRECTORY VISUAL EDITOR SHELL'
+        'PATH LANG MIST_CONFIG_DIRECTORY MIST_CACHE_DIRECTORY VISUAL EDITOR SHELL'
         ' GLFW_IM_MODULE KITTY_WAYLAND_DETECT_MODIFIERS DISPLAY WAYLAND_DISPLAY USER XCURSOR_SIZE'
     ).split():
         penv(k)

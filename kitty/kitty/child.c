@@ -269,7 +269,7 @@ spawn(PyObject *self UNUSED, PyObject *args) {
                 int fd = safe_dup(STDOUT_FILENO);
                 if (fd < 0) exit_on_err("dup() failed for forwarded STDOUT");
                 FD_SET(fd, &passed_fds);
-                add_extra_env("KITTY_STDIO_FORWARDED=", fd);
+                add_extra_env("MIST_STDIO_FORWARDED=", fd);
                 fd = safe_dup(STDERR_FILENO);
                 if (fd < 0) exit_on_err("dup() failed for forwarded STDERR");
                 FD_SET(fd, &passed_fds);

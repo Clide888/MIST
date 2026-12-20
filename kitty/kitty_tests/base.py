@@ -1277,7 +1277,7 @@ class PTY:
             env = dict(os.environ if env is None else env)
             pass_fds: tuple[int, ...] = ()
             if debug_stdout > -1:
-                env['KITTY_STDIO_FORWARDED'] = str(debug_stdout)
+                env['MIST_STDIO_FORWARDED'] = str(debug_stdout)
                 pass_fds = (debug_stdout, debug_stderr)
             ready_read_fd, ready_write_fd = os.pipe()
             try:

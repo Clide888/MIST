@@ -63,7 +63,7 @@ func TestProcessExitToken(t *testing.T) {
 	if is_open(fd) {
 		t.Fatalf("the pipe with the token was not closed")
 	}
-	// invalid tokens, the pipe is closed as it is the one from kitty
+	// invalid tokens, the pipe is closed as it is the one from mist
 	for _, data := range []string{"", "ab\x1b\\x", "a:b", strings.Repeat("a", 128)} {
 		fd := pipe(data, false)
 		if actual := take(identity(fd)); actual != "" {
@@ -96,11 +96,11 @@ func TestProcessExitToken(t *testing.T) {
 		}
 	}
 	if !is_open(other) || !is_open(devnull) {
-		t.Fatalf("a file descriptor that is not the pipe from kitty was closed")
+		t.Fatalf("a file descriptor that is not the pipe from mist was closed")
 	}
 	buf := make([]byte, 16)
 	if n, err := unix.Read(other, buf); err != nil || string(buf[:n]) != "ab12" {
-		t.Fatalf("a pipe that is not the one from kitty was read from: %#v %v", string(buf[:n]), err)
+		t.Fatalf("a pipe that is not the one from mist was read from: %#v %v", string(buf[:n]), err)
 	}
 	os.Unsetenv(PROCESS_EXIT_TOKEN_FD_ENV_VAR)
 	if actual := TakeProcessExitToken(); actual != "" {

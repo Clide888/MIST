@@ -953,7 +953,7 @@ typedef struct {
     gpu_vertex_layout_t layout;
     size_t num_buffers;
     // 6 cell-VAO buffers + MAX_SMOOTH_SCROLL_REGIONS region uniforms + the
-    // Aera cell_birth buffer (see CELL_BUFFERS in shaders.c)
+    // Mist cell_birth buffer (see CELL_BUFFERS in shaders.c)
     gpu_buffer_t buffers[12];
 } VAO;
 

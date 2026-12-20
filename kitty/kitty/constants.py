@@ -20,7 +20,7 @@ class Version(NamedTuple):
     patch: int
 
 
-appname: str = 'kitty'
+appname: str = 'mist'
 kitty_face = '🐱'
 version: Version = Version(0, 51, 1)
 str_version: str = '.'.join(map(str, version))
@@ -35,7 +35,7 @@ default_pager_for_help = ('kitten', 'pager', '--quit-if-one-screen', '--dump-on-
 kitty_run_data: dict[str, Any] = getattr(sys, 'kitty_run_data', {})
 launched_by_launch_services = kitty_run_data.get('launched_by_launch_services', False)
 is_quick_access_terminal_app = kitty_run_data.get('is_quick_access_terminal_app', False)
-unserialize_launch_flag = 'kitty-unserialize-data='
+unserialize_launch_flag = 'mist-unserialize-data='
 if getattr(sys, 'frozen', False):
     extensions_dir: str = kitty_run_data['extensions_dir']
 
@@ -77,12 +77,12 @@ def kitty_exe() -> str:
         for candidate in filter(None, items):
             if candidate not in seen:
                 seen.add(candidate)
-                if os.access(os.path.join(candidate, 'kitty'), os.X_OK):
+                if os.access(os.path.join(candidate, 'mist'), os.X_OK):
                     rpath = candidate
                     break
         else:
-            raise RuntimeError('kitty binary not found')
-    return os.path.join(rpath, 'kitty')
+            raise RuntimeError('mist binary not found')
+    return os.path.join(rpath, 'mist')
 
 
 @run_once
@@ -115,7 +115,7 @@ def _get_config_dir() -> str:
     import atexit
     import tempfile
 
-    ans = tempfile.mkdtemp(prefix='kitty-conf-')
+    ans = tempfile.mkdtemp(prefix='mist-conf-')
 
     def cleanup() -> None:
         import shutil
@@ -129,7 +129,7 @@ def _get_config_dir() -> str:
 
 config_dir = _get_config_dir()
 del _get_config_dir
-defconf = os.path.join(config_dir, 'kitty.conf')
+defconf = os.path.join(config_dir, 'mist.conf')
 # When True, auxiliary files in config_dir that kitty loads implicitly, such as
 # the automatic color theme files, open-actions.conf, etc. are ignored. Set when
 # kitty is run with --config=NONE.
@@ -147,8 +147,8 @@ def config_dir_files_ignored() -> bool:
 
 @run_once
 def cache_dir() -> str:
-    if 'KITTY_CACHE_DIRECTORY' in os.environ:
-        candidate = os.path.abspath(os.environ['KITTY_CACHE_DIRECTORY'])
+    if 'MIST_CACHE_DIRECTORY' in os.environ:
+        candidate = os.path.abspath(os.environ['MIST_CACHE_DIRECTORY'])
     elif is_macos:
         candidate = os.path.join(os.path.expanduser('~/Library/Caches'), appname)
     else:
@@ -160,8 +160,8 @@ def cache_dir() -> str:
 
 @run_once
 def runtime_dir() -> str:
-    if 'KITTY_RUNTIME_DIRECTORY' in os.environ:
-        candidate = os.path.abspath(os.environ['KITTY_RUNTIME_DIRECTORY'])
+    if 'MIST_RUNTIME_DIRECTORY' in os.environ:
+        candidate = os.path.abspath(os.environ['MIST_RUNTIME_DIRECTORY'])
     elif is_macos:
         from .fast_data_types import user_cache_dir
 
@@ -262,7 +262,7 @@ def available_gpu_drivers(names: Iterable[str]) -> list[tuple[str, str, bool]]:
 def detect_if_wayland_ok() -> bool:
     if not os.environ.get('WAYLAND_DISPLAY') and not os.environ.get('WAYLAND_SOCKET'):
         return False
-    if os.environ.get('KITTY_DISABLE_WAYLAND'):
+    if os.environ.get('MIST_DISABLE_WAYLAND'):
         return False
     wayland = glfw_path('wayland')
     if not os.path.exists(wayland):

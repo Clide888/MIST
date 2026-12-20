@@ -340,7 +340,7 @@ func (self *Term) DebugPrintln(a ...any) {
 		chunk := msg[i:end]
 		encoded = encoded[:cap(encoded)]
 		base64.StdEncoding.Encode(encoded, chunk)
-		_, _ = self.WriteString("\x1bP@kitty-print|")
+		_, _ = self.WriteString("\x1bP@mist-print|")
 		_, _ = self.Write(encoded)
 		_, _ = self.WriteString("\x1b\\")
 	}
@@ -363,7 +363,7 @@ func (self *Term) GetSize() (*unix.Winsize, error) {
 func Ctermid() string { return "/dev/tty" }
 
 var KittyStdout = sync.OnceValue(func() *os.File {
-	if fds := os.Getenv(`KITTY_STDIO_FORWARDED`); fds != "" {
+	if fds := os.Getenv(`MIST_STDIO_FORWARDED`); fds != "" {
 		if fd, err := strconv.Atoi(fds); err == nil && fd > -1 {
 			if f := os.NewFile(uintptr(fd), "<kitty_stdout>"); f != nil {
 				return f

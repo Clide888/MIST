@@ -167,7 +167,7 @@ func RunShell(shell_cmd []string, shell_integration_env_var_val, cwd string) (er
 	if shell_integration.IsSupportedShell(shell_name) {
 		rc_mod_allowed, set_ksi_env_var := rc_modification_allowed(shell_integration_env_var_val)
 		if rc_mod_allowed {
-			// KITTY_SHELL_INTEGRATION is always set by this function
+			// MIST_SHELL_INTEGRATION is always set by this function
 			argv, env, err := shell_integration.Setup(shell_name, shell_integration_env_var_val, shell_cmd, copy_os_env_as_dict())
 			if err != nil {
 				return err
@@ -176,7 +176,7 @@ func RunShell(shell_cmd []string, shell_integration_env_var_val, cwd string) (er
 			shell_env = env
 		} else if set_ksi_env_var {
 			shell_env = copy_os_env_as_dict()
-			shell_env["KITTY_SHELL_INTEGRATION"] = shell_integration_env_var_val
+			shell_env["MIST_SHELL_INTEGRATION"] = shell_integration_env_var_val
 		}
 	}
 	exe := shell_cmd[0]
@@ -232,7 +232,7 @@ func RunCommandRestoringTerminalToSaneStateAfter(cmd []string, process_exit_toke
 				_, _ = term.WriteString(strings.Join([]string{
 					loop.RESTORE_PRIVATE_MODE_VALUES,
 					"\x1b[=u", // reset kitty keyboard protocol to legacy
-					"\x1bP@kitty-restore-cursor-appearance|\a",
+					"\x1bP@mist-restore-cursor-appearance|\a",
 					ProgramStatusProcessExited(wait_status, process_exit_token),
 				}, ""))
 				_ = term.Tcsetattr(tty.TCSANOW, &state_before)

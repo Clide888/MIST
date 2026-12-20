@@ -70,14 +70,14 @@ just as for :opt:`remote_control_password`. For example::
 
 This password will be in effect for this window only.
 Note that any passwords you have defined for :opt:`remote_control_password`
-in :file:`kitty.conf` are also in effect. You can override them by using the same password here.
+in :file:`mist.conf` are also in effect. You can override them by using the same password here.
 You can also disable all :opt:`remote_control_password` global passwords for this window, by using::
 
     --remote-control-password '!'
 
 This option only takes effect if :option:`--allow-remote-control`
 is also specified. Can be specified multiple times to create multiple passwords.
-This option was added to kitty in version 0.26.0
+This option was added to mist in version 0.26.0
 """
 
 
@@ -124,38 +124,38 @@ choices={','.join(launch_types)}
 Where to launch the child process:
 
 :code:`window`
-    A new :term:`kitty window <window>` in the current tab
+    A new :term:`mist window <window>` in the current tab
 
 :code:`window-dock`
-    A new :term:`kitty window <window>` docked to an edge of the active window
+    A new :term:`mist window <window>` docked to an edge of the active window
     in the current tab. It is shown whenever that window is shown and is closed
     when that window is closed. Use :option:`launch --dock-spec` to control
     where it is placed. See :ref:`docks`.
 
 :code:`tab-dock`
-    A new :term:`kitty window <window>` docked to an edge of the current tab,
+    A new :term:`mist window <window>` docked to an edge of the current tab,
     the layout arranges the other windows in the remaining space. It is closed
     when the last non-docked window in the tab is closed. See :ref:`docks`.
 
 :code:`os-window-dock`
-    A new :term:`kitty window <window>` docked to an edge of the current
+    A new :term:`mist window <window>` docked to an edge of the current
     :term:`OS window <os_window>`, below the tab bar. It is shown in every tab of the OS
     window, outside the docks of the tab, and is closed when the OS window is
     closed. See :ref:`docks`.
 
 :code:`float-window`
-    A new :term:`kitty window <window>` floating over the active window in the
+    A new :term:`mist window <window>` floating over the active window in the
     current tab. It is shown whenever that window is shown and is closed when
     that window is closed. Use :option:`launch --float-spec` to control where
     it is placed. See :ref:`floats`.
 
 :code:`float-tab`
-    A new :term:`kitty window <window>` floating over the current tab. It is
+    A new :term:`mist window <window>` floating over the current tab. It is
     closed when the last window in the tab that is not docked or floating is
     closed. See :ref:`floats`.
 
 :code:`float-os-window`
-    A new :term:`kitty window <window>` floating over the current
+    A new :term:`mist window <window>` floating over the current
     :term:`OS window <os_window>`, below the tab bar. It is shown in every tab
     of the OS window and is closed when the OS window is closed. See :ref:`floats`.
 
@@ -168,19 +168,19 @@ Where to launch the child process:
     :doc:`launch <launch>` command is used in :ref:`startup sessions <sessions>`.
 
 :code:`overlay`
-    An :term:`overlay window <overlay>` covering the current active kitty window
+    An :term:`overlay window <overlay>` covering the current active mist window
 
 :code:`overlay-main`
-    An :term:`overlay window <overlay>` covering the current active kitty window.
+    An :term:`overlay window <overlay>` covering the current active mist window.
     Unlike a plain overlay window, this window is considered as a :italic:`main`
     window which means it is used as the active window for getting the current working
     directory, the input text for kittens, launch commands, etc. Useful if this overlay is
     intended to run for a long time as a primary window.
 
 :code:`background`
-    The process will be run in the :italic:`background`, without a kitty
+    The process will be run in the :italic:`background`, without a mist
     window. Note that if :option:`kitten @ launch --allow-remote-control` is
-    specified the :envvar:`KITTY_LISTEN_ON` environment variable will be set to
+    specified the :envvar:`MIST_LISTEN_ON` environment variable will be set to
     a dedicated socket pair file descriptor that the process can use for remote
     control.
 
@@ -399,7 +399,7 @@ by the shell (needs :ref:`shell_integration` to work). The special value
 oldest foreground process associated with the currently active window rather
 than the newest foreground process. Finally, the special value :code:`root`
 refers to the process that was originally started when the window was created.
-If kitty itself started that process via a wrapper, such as :file:`/usr/bin/login`
+If mist itself started that process via a wrapper, such as :file:`/usr/bin/login`
 on macOS, the wrapper is ignored and its first child is used instead. The
 working directory reported by the shell is used only when the root process is in
 the foreground.
@@ -458,8 +458,8 @@ launched child process. Note that this only copies the environment when the
 window was first created, as it is not possible to get updated environment variables
 from arbitrary processes. In particular, this means, if you are running a shell in the
 window and the shell has set env vars in its rc files, these will **not** be copied.
-To copy that environment, use either the :ref:`clone-in-kitty <clone_shell>` feature
-or the kitty remote control feature with :option:`kitten @ launch --copy-env`.
+To copy that environment, use either the :ref:`clone-in-mist <clone_shell>` feature
+or the mist remote control feature with :option:`kitten @ launch --copy-env`.
 
 
 --location
@@ -527,15 +527,15 @@ So, for example, if you bias the first window in a grid layout it will change th
 of the first column, the second window, the width of the second column, the third window,
 the height of the second row and so on.
 
-The bias option was introduced in kitty version 0.36.0.
+The bias option was introduced in mist version 0.36.0.
 
 
 --allow-remote-control
 type=bool-set
-Programs running in this window can control kitty (even if remote control is not
-enabled in :file:`kitty.conf`). Note that any program with the right level of
+Programs running in this window can control mist (even if remote control is not
+enabled in :file:`mist.conf`). Note that any program with the right level of
 permissions can still write to the pipes of any other program on the same
-computer and therefore can control kitty. It can, however, be useful to block
+computer and therefore can control mist. It can, however, be useful to block
 programs running on other computers (for example, over SSH) or as other users.
 See :option:`--remote-control-password` for ways to restrict actions allowed by
 remote control.
@@ -599,8 +599,8 @@ the same as for the :ac:`toggle_marker` action (see :doc:`/marks`).
 --os-window-class
 Set the :italic:`WM_CLASS` property on X11 and the application id property on
 Wayland for the newly created OS window when using :option:`--type=os-window
-<launch --type>`. Defaults to whatever is used by the parent kitty process,
-which in turn defaults to :code:`kitty`.
+<launch --type>`. Defaults to whatever is used by the parent mist process,
+which in turn defaults to :code:`mist`.
 
 
 --os-window-name
@@ -611,7 +611,7 @@ using :option:`--type=os-window <launch --type>`. Defaults to
 
 --os-window-title
 Set the title for the newly created OS window. This title will override any
-titles set by programs running in kitty. The special value :code:`current` will
+titles set by programs running in mist. The special value :code:`current` will
 copy the title from the OS Window containing the
 :option:`source window <launch --source-window>`.
 
@@ -632,7 +632,7 @@ desktop environment/window manager. It never works on Wayland.
 --logo
 completion=type:file ext:png group:"PNG images" relative:conf
 Path to a PNG image to use as the logo for the newly created window. See
-:opt:`window_logo_path`. Relative paths are resolved from the kitty configuration directory.
+:opt:`window_logo_path`. Relative paths are resolved from the mist configuration directory.
 
 
 --logo-position
@@ -650,7 +650,7 @@ effect if :option:`--logo` is specified. See :opt:`window_logo_alpha`.
 --color
 type=list
 Change colors in the newly launched window. You can either specify a path to a
-:file:`.conf` file with the same syntax as :file:`kitty.conf` to read the colors
+:file:`.conf` file with the same syntax as :file:`mist.conf` to read the colors
 from, or specify them individually, for example::
 
     --color background=white --color foreground=red
@@ -670,16 +670,16 @@ completion=type:file ext:py relative:conf group:"Python scripts"
 Path to a Python file. Appropriately named functions in this file will be called
 for various events, such as when the window is resized, focused or closed. See
 the section on watchers in the launch command documentation: :ref:`watchers`.
-Relative paths are resolved relative to the :ref:`kitty config directory
+Relative paths are resolved relative to the :ref:`mist config directory
 <confloc>`. Global watchers for all windows can be specified with
-:opt:`watcher` in :file:`kitty.conf`.
+:opt:`watcher` in :file:`mist.conf`.
 
 
 --os-panel
 type=list
 Options to control the creation of desktop panels. Takes the same settings
-as the :doc:`panel kitten </kittens/panel>`, except for :option:`--override <kitty +kitten panel --override>`
-and :option:`--config <kitty +kitten panel --config>`. Can be specified multiple times.
+as the :doc:`panel kitten </kittens/panel>`, except for :option:`--override <mist +kitten panel --override>`
+and :option:`--config <mist +kitten panel --config>`. Can be specified multiple times.
 The ``app-id`` and ``name``
 settings (not available on macOS), when specified, take precedence over :option:`--os-window-class <launch --os-window-class>`
 and :option:`--os-window-name <launch --os-window-name>`.
@@ -754,7 +754,7 @@ def tab_for_window(boss: Boss, opts: LaunchCLIOptions, target_tab: Tab | None, n
 
     def create_tab(tm: TabManager | None = None) -> Tab:
         if tm is None:
-            # Showing a focused OS window activates kitty on macOS, raising it
+            # Showing a focused OS window activates mist on macOS, raising it
             # above the application in use. When there is no active window,
             # nothing is focused after the launch, so focus the new OS window.
             focus_on_show = not opts.keep_focus or boss.active_window is None
@@ -781,7 +781,7 @@ def tab_for_window(boss: Boss, opts: LaunchCLIOptions, target_tab: Tab | None, n
         return tab
 
     if opts.type == 'tab':
-        # Aera: tabs do not exist, a tab launch opens a new application window
+        # Mist: tabs do not exist, a tab launch opens a new application window
         return create_tab()
     if opts.type in ('os-window', 'os-panel'):
         tab = create_tab()
@@ -794,7 +794,7 @@ def tab_for_window(boss: Boss, opts: LaunchCLIOptions, target_tab: Tab | None, n
                 tab = qtab
             tab = tab or create_tab()
         if opts.type == 'window' and tab is not None and tab.windows:
-            # Aera: there is only ever one terminal session per application
+            # Mist: there is only ever one terminal session per application
             # window, so launching a plain window when the current one is
             # already occupied opens a new application window instead
             tab = create_tab()
@@ -993,7 +993,7 @@ def process_exit_token_pipe(token: str) -> int:
 
 def watch_for_held_program_exit(boss: Boss, window: Window, token: str, child_death_callback: Callable[[int, Exception | None], None]) -> None:
     # The program run with --hold is run by the run-shell kitten, which then
-    # runs the shell, so it tells kitty when the program exits, with the token.
+    # runs the shell, so it tells mist when the program exits, with the token.
     # If it does not, because the window is closed before the program exits or
     # a launch wrapper holds the window, the exit of the process of the window
     # is reported, as without --hold.
@@ -1160,7 +1160,7 @@ def _launch(
                     s = boss.data_for_at(which=x, window=source_window)
                     if s:
                         x = s
-                elif x == '@active-kitty-window-id':
+                elif x == '@active-mist-window-id':
                     if active:
                         x = str(active.id)
                 elif x == '@input-line-number':
@@ -1304,9 +1304,9 @@ def _launch(
                 # A new OS window might not be focused yet, as the window
                 # manager can focus it after it is created, for instance, on
                 # X11, so always switch back to the OS window of the active
-                # window, rather than only when it is not focused. When kitty
+                # window, rather than only when it is not focused. When mist
                 # did not have the focus, only restore the active window inside
-                # kitty, as focusing an OS window would raise kitty above the
+                # mist, as focusing an OS window would raise mist above the
                 # application the user is working in, unless the window manager
                 # focused the new OS window anyway.
                 kitty_was_focused = kitty_was_focused or current_focused_os_window_id() > 0
@@ -1646,10 +1646,10 @@ class EditCmd:
         if not self.is_local_file and self.child_is_remote and not window.child_is_remote:
             self.abort_signaled = 'disconnected'
             get_boss().show_error(
-                'edit-in-kitty', f'Failed to sync file due to the SSH connection dropping. Your local changes can still be found at {self.file_localpath}'
+                'edit-in-mist', f'Failed to sync file due to the SSH connection dropping. Your local changes can still be found at {self.file_localpath}'
             )
             return
-        window.write_to_child(f'KITTY_DATA_START\n{data_type}\n')
+        window.write_to_child(f'MIST_DATA_START\n{data_type}\n')
         if data:
             import base64
 
@@ -1658,7 +1658,7 @@ class EditCmd:
                 window.write_to_child(bytes(mv[:512]))
                 window.write_to_child('\n')
                 mv = mv[512:]
-        window.write_to_child('KITTY_DATA_END\n')
+        window.write_to_child('MIST_DATA_END\n')
 
 
 @run_once
@@ -1697,8 +1697,8 @@ def excluded_env_vars() -> frozenset[str]:
             'SSH_TUNNEL',
             'SSH_USER_AUTH',
             'SSH_AUTH_SOCK',
-            # Dont clone KITTY_WINDOW_ID
-            'KITTY_WINDOW_ID',
+            # Dont clone MIST_WINDOW_ID
+            'MIST_WINDOW_ID',
             # Bash variables from "bind -x" and "complete -C" (needed not to confuse bash-preexec)
             'READLINE_ARGUMENT',
             'READLINE_LINE',
@@ -1786,7 +1786,7 @@ def remote_edit(msg: str, window: Window) -> None:
         return
     cmdline = get_editor(path_to_edit=c.file_localpath, line_number=c.line_number)
     c.opts.source_window = c.opts.next_to = f'id:{window.id}'
-    # The editor edits a temporary file kitty creates locally, so it must not
+    # The editor edits a temporary file mist creates locally, so it must not
     # be run via the user's launch wrapper, which might run it in a container
     w = launch(get_boss(), c.opts, cmdline, use_launch_wrapper=False)
     if w is not None:
@@ -1809,7 +1809,7 @@ def remote_edit(msg: str, window: Window) -> None:
             except RuntimeError:
                 # PID monitoring table is full. The fallback timer in
                 # on_edit_window_close will set editor_exit_code to 0.
-                log_error('edit-in-kitty: PID monitoring table full, editor exit code will not be tracked')
+                log_error('edit-in-mist: PID monitoring table full, editor exit code will not be tracked')
         else:
             c.editor_exit_code = 0
         c.schedule_check()
@@ -1830,7 +1830,7 @@ def clone_and_launch(msg: str, window: Window) -> None:
         # only pass VIRTUAL_ENV if it is currently active
         if f'{env_to_serialize["VIRTUAL_ENV"]}/bin' not in env_to_serialize['PATH'].split(os.pathsep):
             del env_to_serialize['VIRTUAL_ENV']
-    env_to_serialize['KITTY_CLONE_SOURCE_STRATEGIES'] = ',' + ','.join(get_options().clone_source_strategies) + ','
+    env_to_serialize['MIST_CLONE_SOURCE_STRATEGIES'] = ',' + ','.join(get_options().clone_source_strategies) + ','
     is_clone_launch = serialize_env(c.shell, env_to_serialize)
     ssh_kitten_cmdline = window.ssh_kitten_cmdline()
     if ssh_kitten_cmdline:
@@ -1843,7 +1843,7 @@ def clone_and_launch(msg: str, window: Window) -> None:
         if c.env:
             set_env_in_cmdline(
                 {
-                    'KITTY_IS_CLONE_LAUNCH': is_clone_launch,
+                    'MIST_IS_CLONE_LAUNCH': is_clone_launch,
                 },
                 cmdline,
             )

@@ -35,9 +35,9 @@ if TYPE_CHECKING:
 
 
 def setup_debug_print() -> bool:
-    if 'KITTY_STDIO_FORWARDED' in os.environ:
+    if 'MIST_STDIO_FORWARDED' in os.environ:
         try:
-            fd = int(os.environ['KITTY_STDIO_FORWARDED'])
+            fd = int(os.environ['MIST_STDIO_FORWARDED'])
         except Exception:
             return False
         try:

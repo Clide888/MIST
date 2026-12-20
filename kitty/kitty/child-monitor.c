@@ -1196,7 +1196,7 @@ prepare_to_render_os_window(
                 }
             }
             if (send_cell_data_to_gpu(WD.vao_idx, WD.screen, os_window, now)) needs_render = true;
-            // Aera typing animation: keep frames coming until the newest cell fade completes
+            // Mist typing animation: keep frames coming until the newest cell fade completes
             if (OPT(typing_animation) && WD.screen->ta.anim_until > now) {
                 needs_render = true;
                 set_maximum_wait(WD.screen->ta.anim_until - now);
@@ -2606,7 +2606,7 @@ free_peer(Peer *peer) {
     }
 }
 
-#define KITTY_CMD_PREFIX "\x1bP@kitty-cmd{"
+#define MIST_CMD_PREFIX "\x1bP@mist-cmd{"
 
 static void
 queue_peer_message(ChildMonitor *self, Peer *peer) {
@@ -2642,8 +2642,8 @@ notify_on_peer_removal(ChildMonitor *self, const Peer *p) {
 static bool
 has_complete_peer_command(Peer *peer) {
     peer->read.command_end = 0;
-    if (peer->read.used > sizeof(KITTY_CMD_PREFIX) && memcmp(peer->read.data, KITTY_CMD_PREFIX, sizeof(KITTY_CMD_PREFIX) - 1) == 0) {
-        for (size_t i = sizeof(KITTY_CMD_PREFIX) - 1; i < peer->read.used - 1; i++) {
+    if (peer->read.used > sizeof(MIST_CMD_PREFIX) && memcmp(peer->read.data, MIST_CMD_PREFIX, sizeof(MIST_CMD_PREFIX) - 1) == 0) {
+        for (size_t i = sizeof(MIST_CMD_PREFIX) - 1; i < peer->read.used - 1; i++) {
             if (peer->read.data[i] == 0x1b && peer->read.data[i + 1] == '\\') {
                 peer->read.command_end = i + 2;
                 break;

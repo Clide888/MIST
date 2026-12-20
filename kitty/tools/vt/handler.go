@@ -221,12 +221,12 @@ type Handler interface {
 	// DCS = 1 s and DCS = 2 s
 	StartPendingMode()
 	StopPendingMode()
-	// DCS @kitty-<kind>, the data is what follows the | or for the cmd kind,
+	// DCS @mist-<kind>, the data is what follows the | or for the cmd kind,
 	// what follows the cmd, so it starts with the {
 	HandleKittyDCS(kind KittyDCSKind, data []byte)
 }
 
-// The kind of a DCS @kitty-<kind> code
+// The kind of a DCS @mist-<kind> code
 type KittyDCSKind string
 
 const (

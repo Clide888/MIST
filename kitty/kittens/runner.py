@@ -117,7 +117,7 @@ def launch(args: list[str]) -> None:
     kitten = resolved_kitten(kitten)
     del args[:2]
     args = [kitten] + args
-    os.environ['KITTY_CONFIG_DIRECTORY'] = config_dir
+    os.environ['MIST_CONFIG_DIRECTORY'] = config_dir
     set_debug(kitten)
     m = import_kitten_main_module(config_dir, original_kitten_name)
     try:
@@ -129,7 +129,7 @@ def launch(args: list[str]) -> None:
         import json
 
         data = base64.b85encode(json.dumps(result).encode('utf-8'))
-        sys.stdout.buffer.write(b'\x1bP@kitty-kitten-result|')
+        sys.stdout.buffer.write(b'\x1bP@mist-kitten-result|')
         sys.stdout.buffer.write(data)
         sys.stdout.buffer.write(b'\x1b\\')
     sys.stderr.flush()

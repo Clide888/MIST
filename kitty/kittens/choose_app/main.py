@@ -72,7 +72,7 @@ such as :code:`$EDITOR`, is split into multiple arguments, so that, for example,
     open_with ext:pdf,epub zathura %f
     open_with glob:~/notes/** terminal:nvim %F
     open_with scheme:https,http desktop:firefox
-    open_with mime:text/* kitty --detach $EDITOR %f
+    open_with mime:text/* mist --detach $EDITOR %f
 """,
 )
 
@@ -99,14 +99,14 @@ without asking. Can be toggled in the chooser with :sc:`kitten-choose_app.toggle
 )
 opt(
     'terminal',
-    'kitty',
+    'mist',
     long_text="""
 The terminal used to run terminal programs, such as applications whose :file:`.desktop` file
 specifies :code:`Terminal=true` or commands marked to run in a terminal. The command line of the
-program is appended to this. The default of :code:`kitty` runs them in a new kitty OS window.
-For example, to use a new tab in an existing kitty instance::
+program is appended to this. The default of :code:`mist` runs them in a new mist OS window.
+For example, to use a new tab in an existing mist instance::
 
-    terminal kitty --single-instance --instance-group=choose-app
+    terminal mist --single-instance --instance-group=choose-app
 """,
 )
 egr()  # }}}
@@ -132,7 +132,7 @@ opt(
     '',
     long_text="""
 The size in lines and columns of the overlay panel used to ask which application to open files with, when
-not running in a terminal, see :option:`kitty +kitten choose_app --ask-in`. By default it is full screen.
+not running in a terminal, see :option:`mist +kitten choose_app --ask-in`. By default it is full screen.
 For example: :code:`panel_size 25 80` will cause the panel to be of size 25 lines and 80 columns.
 """,
 )
@@ -239,7 +239,7 @@ be known are not started and result in a launch failure. These are applications 
 only be started via D-Bus, since they have no :code:`Exec` line, and on macOS, :code:`.app`
 bundles, since :program:`open` cannot report the application's exit status. Use :code:`xdg-open`
 to open such applications. Programs run in a terminal give the exit status of the program when
-the terminal is kitty. Other terminals give their own exit status, which might not be that of
+the terminal is mist. Other terminals give their own exit status, which might not be that of
 the program.
 
 
@@ -247,7 +247,7 @@ the program.
 choices=auto,terminal,panel
 default=auto
 Where to show the chooser when opening files or printing the chosen application. :code:`terminal` uses the
-terminal this kitten is running in, :code:`panel` uses a kitty overlay panel and :code:`auto` uses the
+terminal this kitten is running in, :code:`panel` uses a mist overlay panel and :code:`auto` uses the
 terminal if there is one, otherwise a panel.
 
 
@@ -276,7 +276,7 @@ The format in which to write the output. The :code:`text` format is :code:`deskt
 by the id of the chosen application, or the chosen command line. The :code:`json` format
 is an object with the key :code:`choice` containing either :code:`desktop_id` or :code:`cmdline`,
 which is a list of shell words with their quoting intact and environment variables not expanded,
-and the key :code:`remember` indicating if the user chose to remember the choice. When running in kitty,
+and the key :code:`remember` indicating if the user chose to remember the choice. When running in mist,
 it also has the key :code:`activation_token` with an XDG activation token, for the chosen application to
 get keyboard focus when launched.
 If the user cancels the :code:`json` output contains the key :code:`interrupted` and

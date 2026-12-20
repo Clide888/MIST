@@ -51,7 +51,7 @@ type pager_colors struct {
 	hint cell_colors
 	// The colors of the marks of the matches on the scrollbar
 	mark, current_mark style.ColorOrIndex
-	// The colors that are those of kitty.conf when they are auto, which the
+	// The colors that are those of mist.conf when they are auto, which the
 	// pager reads, of the underline of the hyperlink under the mouse, see
 	// hover_style(), and of the scrollbar, see paint_scrollbar()
 	link, scrollbar_handle, scrollbar_track style.AutoColorOrIndex
@@ -309,7 +309,7 @@ func (self *app) on_color_scheme_change(cp loop.ColorPreference) error {
 	return self.draw()
 }
 
-// The colors of the terminal, and the options of kitty.conf, can have changed
+// The colors of the terminal, and the options of mist.conf, can have changed
 // while the window was not focused, as by changing the theme, which, unlike
 // switching between light and dark colors, the terminal does not tell of, so
 // they are asked for, and read, again

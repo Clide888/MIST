@@ -570,7 +570,7 @@ class Boss:
         self.clipboard_buffers: dict[str, str] = {}
         self.update_check_process: Optional['PopenType[bytes]'] = None
         self.window_id_map: WeakValueDictionary[int, Window] = WeakValueDictionary()
-        # Aera: periodically re-evaluate excluded_processes for every window so
+        # Mist: periodically re-evaluate excluded_processes for every window so
         # foreground process changes are noticed even without focus events.
         # With an empty exclusion list the callback is a trivial no-op.
         add_timer(self.refresh_effects_exclusions, 0.5, True)
@@ -855,7 +855,7 @@ class Boss:
                     yield q
 
     def refresh_effects_exclusions(self, timer_id: int) -> None:
-        # Aera: one shared process-group scan per tick at most (the cache
+        # Mist: one shared process-group scan per tick at most (the cache
         # reuses results for a second); each window then only pays one
         # tcgetpgrp() ioctl plus a single /proc cmdline read. Detection never
         # runs in the render path and never touches the child processes.
@@ -1021,9 +1021,9 @@ class Boss:
         if q is None:
             if self.ask_if_remote_cmd_is_allowed(pcmd, window, peer_id, self_window):
                 return AsyncResponse()
-        response = {'ok': False, 'error': 'Remote control is disabled. Add allow_remote_control to your kitty.conf'}
+        response = {'ok': False, 'error': 'Remote control is disabled. Add allow_remote_control to your mist.conf'}
         if q is False and pcmd.get('password'):
-            response['error'] = 'The user rejected this password or it is disallowed by remote_control_password in kitty.conf'
+            response['error'] = 'The user rejected this password or it is disallowed by remote_control_password in mist.conf'
         no_response = pcmd.get('no_response') or False
         if no_response:
             return None
@@ -1195,7 +1195,7 @@ class Boss:
             abort_active_streams_from(peer_id=peer_id)
             return False
         if is_remote_control:
-            cmd_prefix = b'\x1bP@kitty-cmd'
+            cmd_prefix = b'\x1bP@mist-cmd'
             terminator = b'\x1b\\'
             if msg_bytes.startswith(cmd_prefix) and msg_bytes.endswith(terminator):
                 cmd = memoryview(msg_bytes)[len(cmd_prefix) : -len(terminator)]
@@ -2012,7 +2012,7 @@ class Boss:
         if not get_options().dynamic_background_opacity:
             self.show_error(
                 _('Cannot change background opacity'),
-                _('You must set the dynamic_background_opacity option in kitty.conf to be able to change background opacity'),
+                _('You must set the dynamic_background_opacity option in mist.conf to be able to change background opacity'),
             )
             return
         os_window_id = window.os_window_id
@@ -2931,7 +2931,7 @@ class Boss:
             return w
         return None
 
-    @ac('misc', 'Edit the kitty.conf config file in your favorite text editor')
+    @ac('misc', 'Edit the mist.conf config file in your favorite text editor')
     def edit_config_file(self, *a: Any) -> None:
         confpath = prepare_config_file_for_editing()
         self.edit_file(confpath)
@@ -3009,16 +3009,16 @@ class Boss:
             copts = common_opts_as_dict(get_options())
             env = {
                 'KITTY_COMMON_OPTS': json.dumps(copts),
-                'KITTY_CHILD_PID': str(w.child.pid),
+                'MIST_CHILD_PID': str(w.child.pid),
                 'OVERLAID_WINDOW_LINES': str(w.screen.lines),
                 'OVERLAID_WINDOW_COLS': str(w.screen.columns),
             }
             if is_wrapped:
                 cmd = [kitten_exe(), kitten]
                 env['KITTEN_RUNNING_AS_UI'] = '1'
-                env['KITTY_CONFIG_DIRECTORY'] = config_dir
+                env['MIST_CONFIG_DIRECTORY'] = config_dir
                 if w is not None:
-                    env['KITTY_BASIC_COLORS'] = json.dumps(w.screen.color_profile.basic_colors())
+                    env['MIST_BASIC_COLORS'] = json.dumps(w.screen.color_profile.basic_colors())
             else:
                 cmd = [kitty_exe(), '+runpy', 'from kittens.runner import main; main()']
                 env['PYTHONWARNINGS'] = 'ignore'
@@ -3205,7 +3205,7 @@ class Boss:
         cmd = [kitten_exe(), '__show_error__', '--title', title]
         env = {}
         env['KITTEN_RUNNING_AS_UI'] = '1'
-        env['KITTY_CONFIG_DIRECTORY'] = config_dir
+        env['MIST_CONFIG_DIRECTORY'] = config_dir
         return SpecialWindow(
             cmd,
             override_title=title,
@@ -3289,10 +3289,10 @@ class Boss:
         cmd = [kitty_exe(), '@']
         aw = self.window_for_dispatch or self.active_window
         if aw is not None:
-            env = {'KITTY_SHELL_ACTIVE_WINDOW_ID': str(aw.id)}
+            env = {'MIST_SHELL_ACTIVE_WINDOW_ID': str(aw.id)}
             at = self.active_tab
             if at is not None:
-                env['KITTY_SHELL_ACTIVE_TAB_ID'] = str(at.id)
+                env['MIST_SHELL_ACTIVE_TAB_ID'] = str(at.id)
             kw['env'] = env
         if window_type == 'overlay':
             tab = self.active_tab
@@ -3300,7 +3300,7 @@ class Boss:
                 kw['overlay_for'] = aw.id
                 window = tab.new_special_window(SpecialWindow(cmd, **kw))
         else:
-            # Aera: the kitty shell (window/tab variants) always opens in its
+            # Mist: the kitty shell (window/tab variants) always opens in its
             # own application window
             os_window_id = self._new_os_window(SpecialWindow(cmd, **kw))
             for tab in self.os_window_map[os_window_id]:
@@ -3449,7 +3449,7 @@ class Boss:
         if not found_action:
             extra_env = {}
             if self.listening_on:
-                extra_env['KITTY_LISTEN_ON'] = self.listening_on
+                extra_env['MIST_LISTEN_ON'] = self.listening_on
 
             def doit(activation_token: str = '') -> None:
                 if activation_token:
@@ -3632,7 +3632,7 @@ class Boss:
                 if pipe_data:
                     if copy_pipe_data is not None:
                         copy_pipe_data.update(pipe_data)
-                    env = {'KITTY_PIPE_DATA': '{scrolled_by}:{cursor_x},{cursor_y}:{lines},{columns}'.format(**pipe_data)}
+                    env = {'MIST_PIPE_DATA': '{scrolled_by}:{cursor_x},{cursor_y}:{lines},{columns}'.format(**pipe_data)}
                 input_data = stdin.encode('utf-8')
         return env, input_data
 
@@ -3708,8 +3708,8 @@ class Boss:
             if allow_remote_control:
                 remote = self.add_fd_based_remote_control(remote_control_passwords)
                 pass_fds.append(remote.fileno())
-                add_env('KITTY_LISTEN_ON', f'fd:{remote.fileno()}')
-                add_env('KITTY_PUBLIC_KEY', self.encryption_public_key)
+                add_env('MIST_LISTEN_ON', f'fd:{remote.fileno()}')
+                add_env('MIST_PUBLIC_KEY', self.encryption_public_key)
             if activation_token:
                 add_env('XDG_ACTIVATION_TOKEN', activation_token)
             fds_to_close_on_launch_failure = list(pass_fds)
@@ -3771,7 +3771,7 @@ class Boss:
             if tab is not None:
                 return tab.new_special_window(create_window())
         elif dest in ('tab', 'window'):
-            # Aera: there is only ever one terminal per application window, so
+            # Mist: there is only ever one terminal per application window, so
             # launching into a new window/tab opens a new application window.
             self._new_os_window(create_window(), cwd_from=cwd_from)
         elif dest == 'os_window':
@@ -3906,7 +3906,7 @@ class Boss:
         the specified config files, in order. Loading a config file *replaces* all
         config options. For example::
 
-            map f5 load_config_file /path/to/some/kitty.conf
+            map f5 load_config_file /path/to/some/mist.conf
         """,
     )
     def load_config_file(self, *paths: str, apply_overrides: bool = True, overrides: Sequence[str] = ()) -> None:

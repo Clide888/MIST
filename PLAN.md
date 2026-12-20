@@ -567,3 +567,103 @@ generator output directly), `screen.h` (flag), `screen.c` (setter + MND),
   3.11 sandbox); its stubbed SingleKey makes the generated types.py
   keybinding-default section unusable — take parse.py/to-c from the
   generator and hand-apply only new option lines to types.py.
+
+## 10. Mist rebrand — "Mist - My Incredibly shitty terminal"
+
+Goal: rename the project identity to **Mist**, give it its own config
+namespace, make apps see it as `mist`, and ship user documentation —
+without touching the `kitty/` source-package layout (import architecture
+is fixed; renaming the package would break every absolute import for zero
+user benefit).
+
+### 10.1 Decisions
+
+1. **Config namespace** — `~/.config/mist/mist.conf` (override env
+   `MIST_CONFIG_DIRECTORY`, was `KITTY_CONFIG_DIRECTORY`). Launcher
+   `is_dir_ok_for_config()` probes `<dir>/mist/mist.conf` and creates
+   `<XDG>/mist`; `constants.defconf` joins `mist.conf`; temp-config
+   fallback prefix `mist-conf-`. No fallback to kitty's config dir.
+   `--config` flag unchanged. Auxiliary config-file names
+   (`open-actions.conf`, theme files, …) unchanged.
+2. **Binary name** — build output `kitty/launcher/mist`
+   (`setup.py` derives `appname` from `constants.appname` by regex, so
+   the output name follows automatically); `kitty_exe()` searches for
+   `mist`; launcher C self-lookup `"%s/mist"` + error strings; dev build
+   message `kitty/launcher/mist`. Helper binaries `kitten` and
+   `kitty-slangc` keep their names (internal mechanics, not identity).
+3. **App identity** — `appname = 'mist'` (feeds WM_CLASS /
+   Wayland `app_id` via `boss.py` defaults, window titles, layer-shell
+   panels, CLI help, version lines). Version output:
+   `mist 0.51.1 (My Incredibly shitty terminal)` in both `cli.version()`
+   and `launcher/main.c`.
+4. **Terminal identity** — `term` option default `xterm-mist`; new
+   terminfo entry compiled from `kitty/terminfo/kitty.terminfo` (name
+   line → `xterm-mist|KovIdTTY`) into `terminfo/x/xterm-mist` +
+   regenerated `kitty/terminfo.h` blob + `kitty.termcap`; `build-terminfo`
+   updated to glob/emit `xterm-mist`. `x/xterm-kitty` removed. Child env
+   gains `TERM_PROGRAM=mist` alongside `TERM`/`COLORTERM`.
+5. **Env namespace** — every **runtime** `KITTY_*` env var that reaches
+   children or coordinates cross-process features is renamed `KITTY_*` →
+   `MIST_*`, always on both sides in the same pass (Python setters /
+   readers, C `getenv`, Go `Getenv/Setenv`, shell-integration scripts,
+   ssh bootstrap, tests): `WINDOW_ID, PID, PUBLIC_KEY, LISTEN_ON,
+   INSTALLATION_DIR, IS_CLONE_LAUNCH, SI_RUN_COMMAND_AT_STARTUP,
+   STDIO_FORWARDED, SHELL_INTEGRATION, SHELL_ACTIVE_{TAB,WINDOW}_ID,
+   BASIC_COLORS, CHILD_CMDLINE, CHILD_PID, CONFIG_DIRECTORY,
+   CACHE_DIRECTORY, RUNTIME_DIRECTORY, PATH_TO_KITTY_EXE, CLONE_*,
+   BASH_* (8), SH_{INJECT,POSIX_ENV}, ORIG_ZDOTDIR,
+   FISH_XDG_DATA_DIR, SI_DATA, DATA_{START,END}, EXEC_FOR_DETACH,
+   REMOTE, LOGIN_{SHELL,CWD}, SSH_* (4), HOLD, THEME`.
+   **Kept** (not app identity): build/test/C-internal/macOS-internal
+   tokens — `SIMD*`, `NO_*`, `DEBUG_BUILD`, `CODEQL`, `SANITIZE`,
+   `GPU_*`, font/EGL/systemd/startup-notification libs, `VCS_REV`,
+   `VERSION*`, `WEBSITE`, `LIB_*`, `OBJECT_PATH`, `KITTEN_RUN_MODULE`,
+   `PAGER_*`, `HANDLED_SIGNALS` (C #define), `MOD`, `WINDOWS_PER_ROW`,
+   `WAYLAND_DETECT_MODIFIERS`, `LAUNCHED_BY_LAUNCH_SERVICES`,
+   `RESTORE_LOGOUT_SNAPSHOT`, `*_TEST` / `TEST_*` / benchmark tokens.
+6. **Config filename strings** — `kitty.conf` → `mist.conf` in all
+   functional Python (help text, `cli.file()` role, loader comments,
+   error messages, tests). Upstream `docs/*.rst` stay untouched (kitty's
+   own docs).
+7. **Misc strings** — `kitty-unserialize-data=` → `mist-unserialize-data=`
+   (argv-visible flag, both writer and reader); `devenv.go` build
+   message; launcher version printf; `debug_config` env-dump list.
+8. **Docs** — root `README.md` rewritten as the Mist landing page; new
+   `MIST.md` = the feature + configuration reference (fluid resize,
+   cursor trail / typing animation, process-aware exclusion, identity,
+   config location & reload); `PLAN.md` records the phase.
+   `docs/*.rst`, `kitty.desktop`-style files (none exist) out of scope.
+
+### 10.2 Work breakdown
+
+- **Identity core**: `constants.py` (appname/defconf/kitty_exe/unserialize
+  flag/temp prefix), `definition.py` `term` default + hand-edit
+  `options/types.py` default, `child.py` `TERM_PROGRAM`, `cli.py`
+  version + `file()` role, `launcher/utils.h` config-dir probes,
+  `launcher/main.c` version/PATH strings, `bypy/devenv.go` message.
+- **Terminfo**: edit `kitty.terminfo` name line + `build-terminfo`
+  glob; recompile via `tic` (available in sandbox, ncurses 6.4) →
+  `terminfo/x/xterm-mist`, `kitty/terminfo.h`, `kitty.termcap`;
+  delete `x/xterm-kitty`.
+- **Env sweep**: per-token `sed` over `*.py *.c *.h *.go *.sh *.bash
+  *.zsh *.fish *.js` for the RENAME list (skip `docs/`, skip binaries).
+- **`xterm-kitty` → `xterm-mist`** in functional code/tests/scripts
+  (Go shell-integration API check, ssh bootstraps, bash sudo-fallback
+  probe, fish integration, `kitty_tests`).
+- **`kitty.conf` → `mist.conf`** across `kitty/kitty/*.py` + tests.
+- **Docs**: `README.md`, `MIST.md`.
+
+### 10.3 Verification (static only — user builds & runtime-tests)
+
+- tree-sitter (C/Go) diffs vs `dd8d90a`: only intended edits; AST /
+  tree-sitter parse of every touched Python file; `bash -n` on touched
+  scripts; `tic` compile of the new terminfo source.
+- Residue audits: functional-path greps for `KITTY_` (residual must be
+  on the KEEP list), `xterm-kitty` (docs only), `kitty.conf` (docs
+  only), `'kitty'` in identity positions (appname/binary/WM class).
+- `options/types.py`: hand-apply `term` default only (no full regen —
+  `opt()` signature unchanged by this phase).
+- User runtime checks: build → `kitty/launcher/mist`; `mist --version`;
+  fresh `~/.config/mist/mist.conf`; `echo $TERM $TERM_PROGRAM
+  $MIST_WINDOW_ID`; WM class via `xprop`; shell integration reload;
+  apps that probed kitty (e.g. `echo $KITTY_WINDOW_ID` must be empty).

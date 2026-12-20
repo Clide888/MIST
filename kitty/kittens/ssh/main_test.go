@@ -195,7 +195,7 @@ func TestSSHChangeColors(t *testing.T) {
 
 	variants := func(c Config) map[string]any {
 		ans := change(c)
-		prefix := "\x1b[#P\x1bP@kitty-color-scheme|"
+		prefix := "\x1b[#P\x1bP@mist-color-scheme|"
 		if !strings.HasPrefix(ans, prefix) || !strings.HasSuffix(ans, "\x1b\\") {
 			t.Fatalf("Incorrect escape code for color scheme variants: %#v", ans)
 		}

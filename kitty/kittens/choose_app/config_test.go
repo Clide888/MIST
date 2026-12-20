@@ -328,7 +328,7 @@ func TestShellWords(t *testing.T) {
 	t.Setenv("KT_TEST_EDITOR", "nvim -p")
 	target := Target{Path: "/a b"}
 	for spec, expected := range map[string][]string{
-		"ext:x kitty --detach $KT_TEST_EDITOR %f":                     {"kitty", "--detach", "nvim", "-p", "/a b"},
+		"ext:x mist --detach $KT_TEST_EDITOR %f":                     {"mist", "--detach", "nvim", "-p", "/a b"},
 		`ext:x sh -c 'exec x ${KT_TEST_EDITOR:-vim} "$1"' sh %f`:      {"sh", "-c", `exec x ${KT_TEST_EDITOR:-vim} "$1"`, "sh", "/a b"},
 		`ext:x terminal:"${KT_TEST_UNSET:-$KT_TEST_EDITOR}" "x y" %f`: {"nvim -p", "x y", "/a b"},
 	} {

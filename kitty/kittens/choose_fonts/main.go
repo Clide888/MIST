@@ -75,7 +75,7 @@ type Options struct {
 func EntryPoint(root *cli.Command) {
 	ans := root.AddSubCommand(&cli.Command{
 		Name:             "choose-fonts",
-		ShortDescription: "Choose the fonts used in kitty",
+		ShortDescription: "Choose the fonts used in mist",
 		Run: func(cmd *cli.Command, args []string) (rc int, err error) {
 			opts := Options{}
 			if err = cmd.GetOptionValues(&opts); err != nil {
@@ -98,12 +98,12 @@ instead either not reload the config at all or in all running kitty instances.`,
 		Name:    "--config-file-name",
 		Dest:    "Config_file_name",
 		Type:    "str",
-		Default: "kitty.conf",
+		Default: "mist.conf",
 		Help: `The name or path to the config file to edit. Relative paths are interpreted
 with respect to the kitty config directory. By default the kitty config
-file, kitty.conf is edited. This is most useful if you add include
-fonts.conf to your kitty.conf and then have the kitten operate only on
-fonts.conf, allowing kitty.conf to remain unchanged.`,
+file, mist.conf is edited. This is most useful if you add include
+fonts.conf to your mist.conf and then have the kitten operate only on
+fonts.conf, allowing mist.conf to remain unchanged.`,
 	})
 
 	clone := root.AddClone(ans.Group, ans)

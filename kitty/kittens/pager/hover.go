@@ -18,7 +18,7 @@ import (
 var _ = fmt.Print
 
 // How hyperlinks are shown when the mouse is over them, as kitty does, by
-// the underline_hyperlinks, url_style and url_color options of kitty.conf
+// the underline_hyperlinks, url_style and url_color options of mist.conf
 type hover_options struct {
 	// Whether the hyperlink the mouse is over is underlined by the pager.
 	// kitty itself underlines the hyperlinks the pager writes when
@@ -65,7 +65,7 @@ func (self *hover_options) parse(key, val string) error {
 	return nil
 }
 
-// The options of kitty.conf for showing the hyperlink the mouse is over, the
+// The options of mist.conf for showing the hyperlink the mouse is over, the
 // options that are not valid have the defaults, as in kitty
 func hover_options_for(read_kitty_config func(func(key, val string) error) error) (hover_options, error) {
 	ans := default_hover_options()
@@ -139,8 +139,8 @@ func (self *app) update_pointer() {
 // The style of the cells of the hyperlink the mouse is over, nil if they are
 // not changed by the pager
 // The color of the underline of hyperlinks, that of pager.conf, or that kitty
-// reported, which can have changed since kitty.conf was read, or that of
-// kitty.conf, looked up when the cells are drawn, so it is the current one
+// reported, which can have changed since mist.conf was read, or that of
+// mist.conf, looked up when the cells are drawn, so it is the current one
 func (self *app) link_color(opts *hover_options) vt.CellColor {
 	if c := self.colors.link; !c.IsAuto {
 		return cell_color(c.ColorOrIndex)

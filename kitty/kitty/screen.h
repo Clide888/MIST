@@ -302,14 +302,14 @@ typedef struct {
         CursorRenderInfo cursor;
     } last_rendered;
     bool is_dirty, scroll_changed, reload_all_gpu_data, sgr_blink_was_used;
-    // Aera typing animation: render-layer-only per-cell birth state, see shaders.c
+    // Mist typing animation: render-layer-only per-cell birth state, see shaders.c
     struct {
         CellGPUData *shadow, *staging; // CPU copies used to detect changed cells
         uint32_t *births;              // ms timestamp per cell, 0 = never changed
         size_t bytes;                  // allocated size of shadow/staging
         monotonic_t anim_until;        // when the newest fade completes
     } ta;
-    // Aera: true while the foreground process of this session is listed in the
+    // Mist: true while the foreground process of this session is listed in the
     // excluded_processes option; the renderer suppresses animated effects then.
     bool effects_excluded;
     // When the text cache was last garbage collected to stay within the glyph protocol limits

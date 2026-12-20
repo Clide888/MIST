@@ -119,7 +119,7 @@ func main(_ *cli.Command, opts *Options, args []string) (rc int, err error) {
 	app.regex = opts.Regex
 	app.line_numbers = opts.LineNumbers
 	app.start_commands = start_commands
-	// the options of kitty.conf for the scrollbar and hyperlinks, read
+	// the options of mist.conf for the scrollbar and hyperlinks, read
 	// again when the window is focused, see kitty_conf.go
 	app.read_kitty_options = func() kitty_options { return read_kitty_options(conf, read_kitty_config) }
 	kitty_opts := app.read_kitty_options()

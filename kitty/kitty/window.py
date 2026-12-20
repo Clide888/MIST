@@ -233,12 +233,12 @@ class CwdRequest:
                         'PATH',
                         'PWD',
                         'OLDPWD',
-                        'KITTY_INSTALLATION_DIR',
+                        'MIST_INSTALLATION_DIR',
                         'HOSTNAME',
                         'SSH_AUTH_SOCK',
                         'SSH_AGENT_PID',
-                        'KITTY_STDIO_FORWARDED',
-                        'KITTY_PUBLIC_KEY',
+                        'MIST_STDIO_FORWARDED',
+                        'MIST_PUBLIC_KEY',
                         'TERMINFO',
                         'XDG_RUNTIME_DIR',
                         'XDG_VTNR',
@@ -1033,7 +1033,7 @@ class Window:
         self.keys_redirected_till_ready_from: int = 0
         self.last_focused_at = 0.0
         self.is_focused: bool = False
-        # Aera: mirrored from screen.set_effects_excluded(); see refresh_effects_exclusion()
+        # Mist: mirrored from screen.set_effects_excluded(); see refresh_effects_exclusion()
         self.effects_excluded: bool = False
         self.progress = Progress()
         self.program_status = ProgramStatus()
@@ -1929,7 +1929,7 @@ class Window:
             return False
 
     def refresh_effects_exclusion(self) -> None:
-        """Aera: re-evaluate whether the foreground process suppresses effects.
+        """Mist: re-evaluate whether the foreground process suppresses effects.
 
         Reuses the existing PTY/process infrastructure: Child.get_pid_for_cwd()
         does tcgetpgrp() on this session's own PTY master and resolves the
@@ -2236,7 +2236,7 @@ class Window:
             import subprocess
 
             env = self.child.foreground_environ
-            env['KITTY_CHILD_CMDLINE'] = ' '.join(map(shlex.quote, self.child.cmdline))
+            env['MIST_CHILD_CMDLINE'] = ' '.join(map(shlex.quote, self.child.cmdline))
             subprocess.Popen(cb, env=env, cwd=self.child.foreground_cwd, preexec_fn=clear_handled_signals)
         # Mark as needing attention unless the user is looking at this window,
         # which requires both that it be the active window and that its OS
@@ -2554,7 +2554,7 @@ class Window:
         delattr(self.screen.color_profile, 'cursor_color')
 
     def send_cmd_response(self, response: Any) -> None:
-        self.screen.send_escape_code_to_child(ESC_DCS, '@kitty-cmd' + json.dumps(response))
+        self.screen.send_escape_code_to_child(ESC_DCS, '@mist-cmd' + json.dumps(response))
 
     def file_transmission(self, data: memoryview) -> None:
         self.file_transmission_control.handle_serialized_command(data)
@@ -3070,12 +3070,12 @@ class Window:
         if not ser_opts.use_foreground_process:
             return SerializedChild()
         if kssh_cmdline := self.ssh_kitten_cmdline():
-            remove_env_var_from_cmdline('KITTY_SI_RUN_COMMAND_AT_STARTUP', kssh_cmdline)
+            remove_env_var_from_cmdline('MIST_SI_RUN_COMMAND_AT_STARTUP', kssh_cmdline)
             if self.at_prompt:
                 if self.screen.last_reported_cwd:
                     set_cwd_in_cmdline(path_from_osc7_url(self.screen.last_reported_cwd), kssh_cmdline)
             elif self.last_cmd_cmdline:
-                set_single_env_var_in_cmdline('KITTY_SI_RUN_COMMAND_AT_STARTUP', self.last_cmd_cmdline, kssh_cmdline)
+                set_single_env_var_in_cmdline('MIST_SI_RUN_COMMAND_AT_STARTUP', self.last_cmd_cmdline, kssh_cmdline)
             return SerializedChild(cmd_at_shell_startup=kssh_cmdline)
         if self.at_prompt:
             return SerializedChild()
@@ -3138,7 +3138,7 @@ class Window:
         if self.creation_spec:
             if self.creation_spec.env:
                 for k, v in self.creation_spec.env:
-                    if k not in ('KITTY_PIPE_DATA',):
+                    if k not in ('MIST_PIPE_DATA',):
                         # Environment values are expanded again when launching the child.
                         ans.append(f'--env={k}={escape_session_value(v)}')
             for cs in self.creation_spec.colors:

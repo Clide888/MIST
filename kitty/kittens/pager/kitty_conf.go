@@ -11,7 +11,7 @@ import (
 	"github.com/kovidgoyal/kitty/tools/tui/loop"
 )
 
-// The options of kitty.conf the pager uses, for the scrollbar and for
+// The options of mist.conf the pager uses, for the scrollbar and for
 // hyperlinks. They are read from the effective config of the kitty the pager
 // runs in, see config.ReadKittyConfig(), which kitty writes again when its
 // config is reloaded, so they are read when the pager starts and again when
@@ -26,10 +26,10 @@ type kitty_options struct {
 	errors []string
 }
 
-// A reader of the lines of kitty.conf, as config.ReadKittyConfig()
+// A reader of the lines of mist.conf, as config.ReadKittyConfig()
 type kitty_config_reader func(line_handler func(key, val string) error) error
 
-// The lines of the effective config of kitty, or of kitty.conf
+// The lines of the effective config of kitty, or of mist.conf
 func read_kitty_config(line_handler func(key, val string) error) error {
 	return config.ReadKittyConfig(line_handler)
 }
@@ -42,7 +42,7 @@ func read_kitty_options(conf *Config, read kitty_config_reader) (ans kitty_optio
 		lines = append(lines, [2]string{key, val})
 		return nil
 	}); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		ans.errors = append(ans.errors, "Failed to read kitty.conf: "+err.Error())
+		ans.errors = append(ans.errors, "Failed to read mist.conf: "+err.Error())
 	}
 	from_lines := func(handler func(key, val string) error) error {
 		for _, kv := range lines {
@@ -54,13 +54,13 @@ func read_kitty_options(conf *Config, read kitty_config_reader) (ans kitty_optio
 	}
 	var err error
 	if ans.scrollbar, err = scrollbar_options_for(conf.Scrollbar, from_lines); err != nil {
-		ans.errors = append(ans.errors, "The scrollbar options of kitty.conf: "+err.Error())
+		ans.errors = append(ans.errors, "The scrollbar options of mist.conf: "+err.Error())
 	}
 	if links_clickable(conf.MouseShortcuts) {
 		hover, err := hover_options_for(from_lines)
 		ans.hover = &hover
 		if err != nil {
-			ans.errors = append(ans.errors, "The hyperlink options of kitty.conf: "+err.Error())
+			ans.errors = append(ans.errors, "The hyperlink options of mist.conf: "+err.Error())
 		}
 	}
 	return

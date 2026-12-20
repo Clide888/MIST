@@ -45,7 +45,7 @@ public struct CellRenderData {
     public float bg_opacities0, bg_opacities1, bg_opacities2, bg_opacities3, bg_opacities4, bg_opacities5, bg_opacities6, bg_opacities7;
     public uint num_skip_rects;
 
-    // Aera typing animation: current time in ms plus the per-cell fade
+    // Mist typing animation: current time in ms plus the per-cell fade
     // parameters, see shaders.c. anim_duration is 0 when disabled, which
     // compiles the fade out of effect at runtime.
     public uint anim_now, anim_duration;

@@ -10,7 +10,7 @@ from kitty.constants import website_url
 from kitty.options.utils import pointer_shape_names
 
 definition = Definition(
-    'kitty',
+    'mist',
     Action(
         'map',
         'parse_map',
@@ -39,7 +39,7 @@ agr(
     'fonts',
     'Fonts',
     """
-kitty has very powerful font management. You can configure individual font faces
+mist has very powerful font management. You can configure individual font faces
 and even specify special fonts for particular characters.
 """,
 )
@@ -71,21 +71,21 @@ opt(
     option_type='to_bool',
     ctype='bool',
     long_text="""
-By default kitty lays out BIDI (bidirectional text) only when a program asks it
+By default mist lays out BIDI (bidirectional text) only when a program asks it
 to, see :ref:`bidi_support`. Otherwise, for RTL scripts,
 words are automatically displayed in RTL. That is to say, in an RTL script, the
-words "HELLO WORLD" display in kitty as "WORLD HELLO", and if you try to select
+words "HELLO WORLD" display in mist as "WORLD HELLO", and if you try to select
 a substring of an RTL-shaped string, you will get the character that would be
 there had the string been LTR. For example, assuming the Hebrew word
 ירושלים, selecting the character that on the screen appears to be ם actually
-writes into the selection buffer the character י. kitty's default behavior is
+writes into the selection buffer the character י. mist's default behavior is
 useful in conjunction with a filter to reverse the word order, however, if you
 wish to manipulate RTL glyphs, it can be very challenging to work with, so this
 option is provided to turn it off. Furthermore, this option can be used with the
 command line program :link:`GNU FriBidi
 <https://github.com/fribidi/fribidi#executable>` to get BIDI support, because it
-will force kitty to always treat the text as LTR, which FriBidi expects for
-terminals. It also turns off the layout that programs can ask kitty for.
+will force mist to always treat the text as LTR, which FriBidi expects for
+terminals. It also turns off the layout that programs can ask mist for.
 """,
 )
 
@@ -113,9 +113,9 @@ opt(
     add_to_default=False,
     long_text="""
 Usually, for Private Use Unicode characters and some symbol/dingbat characters,
-if the character is followed by one or more spaces, kitty will use those extra
+if the character is followed by one or more spaces, mist will use those extra
 cells to render the character larger, if the character in the font has a wide
-aspect ratio. Using this option you can force kitty to restrict the specified
+aspect ratio. Using this option you can force mist to restrict the specified
 code points to render in the specified number of cells (defaulting to one cell).
 This option can be specified multiple times. The syntax is::
 
@@ -131,11 +131,11 @@ opt(
     ctype='int',
     long_text="""
 Choose how you want to handle multi-character ligatures. The default is to
-always render them. You can tell kitty to not render them when the cursor is
-over them by using :code:`cursor` to make editing easier, or have kitty never
+always render them. You can tell mist to not render them when the cursor is
+over them by using :code:`cursor` to make editing easier, or have mist never
 render them at all by using :code:`always`, if you don't like them. The ligature
-strategy can be set per-window either using the kitty remote control facility
-or by defining shortcuts for it in :file:`kitty.conf`, for example::
+strategy can be set per-window either using the mist remote control facility
+or by defining shortcuts for it in :file:`mist.conf`, for example::
 
     map alt+1 disable_ligatures_in active always
     map alt+2 disable_ligatures_in all never
@@ -266,7 +266,7 @@ opt(
     option_type='underline_exclusion',
     ctype='!underline_exclusion',
     long_text="""
-By default kitty renders gaps in underlines when they overlap with descenders
+By default mist renders gaps in underlines when they overlap with descenders
 (the parts of letters below the baseline, such as for y, q, p etc.). This option
 controls the thickness of the gaps. It can be either a unitless number in which
 case it is a fraction of the underline thickness as specified in the font or
@@ -282,11 +282,11 @@ opt(
     'platform',
     ctype='!text_composition_strategy',
     long_text="""
-Control how kitty composites text glyphs onto the background color. The default
+Control how mist composites text glyphs onto the background color. The default
 value of :code:`platform` tries for text rendering as close to "native" for
-the platform kitty is running on as possible.
+the platform mist is running on as possible.
 
-A value of :code:`legacy` uses the old (pre kitty 0.28) strategy for how glyphs
+A value of :code:`legacy` uses the old (pre mist 0.28) strategy for how glyphs
 are composited. This will make dark text on light backgrounds look thicker and
 light text on dark backgrounds thinner. It might also make some text appear like
 the strokes are uneven.
@@ -332,7 +332,7 @@ The algorithm is implemented using :link:`HSLuv <https://www.hsluv.org/>` which 
 the perceived lightness of a color just as much as needed without really changing its hue and saturation.
 
 A value with the suffix :code:`%` represents the minimum accepted difference in luminance
-between the foreground and background color, below which kitty will override the foreground color.
+between the foreground and background color, below which mist will override the foreground color.
 It is percentage ranging from :code:`0 %` to :code:`100 %`. If the difference in luminance of the
 foreground and background is below this threshold, the foreground color will be set
 to white if the background is dark or black if the background is light.
@@ -394,7 +394,7 @@ The cursor shape can be one of :code:`block`, :code:`beam`, :code:`underline`.
 Note that when reloading the config this will be changed only if the cursor
 shape has not been set by the program running in the terminal. This sets the
 default cursor shape, applications running in the terminal can override it. In
-particular, :ref:`shell integration <shell_integration>` in kitty sets the
+particular, :ref:`shell integration <shell_integration>` in mist sets the
 cursor shape to :code:`beam` at shell prompts. You can avoid this by setting
 :opt:`shell_integration` to :code:`no-cursor`.
 """,
@@ -440,7 +440,7 @@ redrawn is controlled by :opt:`render_interval`. You can also animate the cursor
 an :term:`easing function`. For example, setting this to option to :code:`0.5 ease-in-out`
 will cause the cursor blink to be animated over a second, in the first half of the second
 it will go from opaque to transparent and then back again over the next half. You can specify
-different easing functions for the two halves, for example: :code:`-1 linear ease-out`. kitty
+different easing functions for the two halves, for example: :code:`-1 linear ease-out`. mist
 supports all the :link:`CSS easing functions <https://developer.mozilla.org/en-US/docs/Web/CSS/easing-function>`.
 Note that turning on animations uses extra power as it means the screen is redrawn multiple times
 per blink interval. See also, :opt:`cursor_stop_blinking_after`. This setting also controls blinking
@@ -542,8 +542,8 @@ of the cursor trail independently of the cursor color.
 """,
 )
 
-# aera animations {{{
-agr('aera_animations', 'Aera Animations')
+# mist animations {{{
+agr('mist_animations', 'Mist Animations')
 
 opt(
     'typing_animation',
@@ -551,7 +551,7 @@ opt(
     option_type='to_bool',
     ctype='bool',
     long_text="""
-Aera typing animation: freshly changed cells fade in (with a subtle rise) when
+Mist typing animation: freshly changed cells fade in (with a subtle rise) when
 new output arrives, so typing feels smooth. The animation is purely a
 rendering effect: terminal output and program state are never delayed, and
 cell geometry, selection and cursor rendering are unaffected. The cell under
@@ -614,15 +614,15 @@ vanish faster.
 
 egr()  # }}}
 
-# aera effects {{{
-agr('aera_effects', 'Aera Effects')
+# mist effects {{{
+agr('mist_effects', 'Mist Effects')
 
 opt(
     'excluded_processes',
     '',
     option_type='to_process_names',
     long_text="""
-Aera process-aware effects exclusion: a list of process names whose foreground
+Mist process-aware effects exclusion: a list of process names whose foreground
 presence suppresses animated visual effects in that session — the typing
 animation, cursor trail, cursor motion fade and fluid resize smoothing are
 turned off while such a process is the foreground process of the terminal.
@@ -859,14 +859,14 @@ set to 0 if there is no cursor, for example, when showing the last command
 output.
 
 The default is the :doc:`pager kitten </kittens/pager>`, which shows the images
-in the scrollback, and re-wraps its lines when its window is resized. kitty adds
+in the scrollback, and re-wraps its lines when its window is resized. mist adds
 the options it needs to its command line, those that are not in it already,
-such as :option:`--line <kitty +kitten pager --line>` for INPUT_LINE_NUMBER, so it can be
+such as :option:`--line <mist +kitten pager --line>` for INPUT_LINE_NUMBER, so it can be
 used without them. To use :program:`less`, the previous default, use::
 
     scrollback_pager less --chop-long-lines --RAW-CONTROL-CHARS +INPUT_LINE_NUMBER
 
-Other pagers can tell kitty which of its features they support with an
+Other pagers can tell mist which of its features they support with an
 argument such as :code:`KITTY_PAGER_FEATURES=images,wrap-markers`, which is
 removed from the command line, see :ref:`scrollback_pager_features`.
 
@@ -875,7 +875,7 @@ If you would rather use neovim to view the scrollback, use something like this::
     scrollback_pager nvim --cmd 'set eventignore=FileType' +'nnoremap q ZQ' +'call nvim_open_term(0, {})' +'set nomodified nolist' +'$' -
 
 The above works for neovim 0.12 and newer. There is also a dedicated plugin
-:link:`kitty-scrollback.nvim <https://github.com/mikesmithgh/kitty-scrollback.nvim>`
+:link:`mist-scrollback.nvim <https://github.com/mikesmithgh/mist-scrollback.nvim>`
 you can use with more features that works with older neovim as well.
 """,
 )
@@ -950,8 +950,8 @@ opt(
     option_type='to_bool',
     ctype='bool',
     long_text="""
-Enable per-pixel scrolling, in the kitty scrollback buffer, when using high precision
-input devices (for example touchpads). When enabled, kitty's own scrollback will move
+Enable per-pixel scrolling, in the mist scrollback buffer, when using high precision
+input devices (for example touchpads). When enabled, mist's own scrollback will move
 by sub-line increments instead of only whole lines. This does not affect applications
 running inside the terminal (for example full-screen TUIs) that handle scrolling
 themselves.
@@ -969,7 +969,7 @@ from 0 to 1, with 0 meaning no momentum scrolling and 1 meaning infinite scrolli
 Note that this setting only applies on platforms such as Wayland and X11, that do not provide
 native momentum scrolling. On macOS, the native OS based momentum scrolling is used.
 Also, momentum scrolling only applies to "finger" based devices such as touchpads
-and touchscreens. Changes to this setting only take effect after a kitty restart.
+and touchscreens. Changes to this setting only take effect after a mist restart.
 """,
 )
 egr()  # }}}
@@ -1012,7 +1012,7 @@ To change the unhide behavior, the optional parameters :code:`<unhide-wait>`,
     the <unhide-wait> option is non-zero. When <unhide-wait> is zero, this has no
     effect.
 
-    For example, if :code:`<unhide-threshold>` is 40 and :code:`<unhide-wait>` is 2.5, when kitty
+    For example, if :code:`<unhide-threshold>` is 40 and :code:`<unhide-wait>` is 2.5, when mist
     detects a mouse event, it records the number of mouse events in the next 2.5
     seconds, and checks if that exceeds 40 * 2.5 = 100. If it does, then the mouse
     cursor is unhidden, otherwise nothing happens.
@@ -1063,7 +1063,7 @@ non are found, it will use the Operating System's default URL handler
 
 opt(
     'url_prefixes',
-    'file ftp ftps gemini git gopher http https irc ircs kitty mailto news sftp ssh',
+    'file ftp ftps gemini git gopher http https irc ircs mist mailto news sftp ssh',
     option_type='url_prefixes',
     ctype='!url_prefixes',
     long_text="""
@@ -1173,11 +1173,11 @@ opt(
     long_text="""
 Control how hyperlinks are underlined. They can either be underlined on mouse
 :code:`hover`, :code:`always` (i.e. permanently underlined) or :code:`never` which means
-that kitty will not apply any underline styling to hyperlinks. Note that the value of :code:`always`
+that mist will not apply any underline styling to hyperlinks. Note that the value of :code:`always`
 only applies to real (OSC 8) hyperlinks not text that is detected to be a URL on mouse hover.
 Uses the :opt:`url_style` and :opt:`url_color` settings for the underline style. Note
 that reloading the config and changing this value to/from :code:`always` will only
-affect text subsequently received by kitty.
+affect text subsequently received by mist.
 """,
 )
 
@@ -1191,7 +1191,7 @@ Copy to clipboard or a private buffer on select. With this set to
 :code:`clipboard`, selecting text with the mouse will cause the text to be
 copied to clipboard. Useful on platforms such as macOS that do not have the
 concept of primary selection. You can instead specify a name such as :code:`a1`
-to copy to a private kitty buffer. Map a shortcut with the
+to copy to a private mist buffer. Map a shortcut with the
 :code:`paste_from_buffer` action to paste from this private buffer.
 For example::
 
@@ -1215,7 +1215,7 @@ copies it to a special "primary selection" clipboard or if you have :opt:`copy_o
 set to :code:`clipboard`.
 
 Note that on macOS the system does not provide notifications when the clipboard owner
-is changed, so there, copying to clipboard in a non-kitty application will not clear
+is changed, so there, copying to clipboard in a non-mist application will not clear
 selections even if :opt:`copy_on_select` is enabled.
 """,
 )
@@ -1244,7 +1244,7 @@ The supported paste actions are:
     large amounts of text into shells can be very slow.
 :code:`filter`:
     Run the filter_paste() function from the file :file:`paste-actions.py` in
-    the kitty config directory on the pasted text. The text returned by the
+    the mist config directory on the pasted text. The text returned by the
     function will be actually pasted.
 :code:`no-op`:
     Has no effect.
@@ -1311,7 +1311,7 @@ moves around within a single window, so an accidental mouse bump will not
 undo a keyboard-driven window switch. Setting it to :code:`drop` means
 focus will only be changed when a drag and drop happens in a window.
 On macOS, this will also cause the OS Window under the mouse to be focused automatically when the
-mouse enters it, as long as the kitty application is the active application.
+mouse enters it, as long as the mist application is the active application.
 """,
 )
 
@@ -1357,7 +1357,7 @@ The threshold distance the mouse must move to start a drag and drop. Dragging
 works for tabs and windows. You can drag tabs to re-order them, detach
 them into new OS Windows or move them to another OS Window. A tab with a single
 window can also be dropped into another tab's content area to insert that window
-at the highlighted edge, within the same kitty process. Similarly,
+at the highlighted edge, within the same mist process. Similarly,
 by dragging the titlebar of a window (see :ac:`toggle_window_title_bars`)
 you can re-order it in its layout, detach it or move it to another tab.
 A value of zero disables all dragging.
@@ -1391,7 +1391,7 @@ horizontally. They only support the :code:`press` event type, which is triggered
 once per wheel step. A step is one click of a classic wheel,
 one notch of a high resolution wheel or 100 pixels of touchpad travel (scaled by
 :opt:`touch_scroll_multiplier`). The direction follows the scroll direction of
-kitty, so a negative :opt:`wheel_scroll_multiplier` or
+mist, so a negative :opt:`wheel_scroll_multiplier` or
 :opt:`touch_scroll_multiplier` swaps them. Inertial (momentum) scrolling does
 not trigger them. Mapping them replaces the normal scroll behavior for that
 combination of modifiers and mode. They cannot start a selection with
@@ -1430,7 +1430,7 @@ that opens the link on a single :code:`press`, :code:`release` or :code:`click`.
 Both update when modifiers are pressed or released, even if the mouse does not
 move. Mappings that require a double or triple click do not enable hover feedback.
 
-You can run kitty with the :option:`kitty --debug-input` command line option
+You can run mist with the :option:`mist --debug-input` command line option
 to see mouse events. See the builtin actions below to get a sense of what is
 possible.
 
@@ -1522,13 +1522,13 @@ mma(
     'start_simple_selection left press ungrabbed mouse_selection normal',
     long_text="""
 By default, pressing the left mouse button starts a new selection. To enable
-dragging selected text, hyperlinks or detected URLs, add this to :file:`kitty.conf`::
+dragging selected text, hyperlinks or detected URLs, add this to :file:`mist.conf`::
 
     mouse_map left press ungrabbed mouse_selection drag_or_normal_select
 
 After saving, use :sc:`reload_config_file` if :opt:`auto_reload_config` is disabled.
 Select some text and release the mouse button. Then press inside the selection
-and drag it to another kitty window (including a split) or an application that
+and drag it to another mist window (including a split) or an application that
 accepts text drops. The text is copied without changing the clipboard.
 
 For programs that capture mouse events, such as editors with mouse support,
@@ -1552,7 +1552,7 @@ links can be dragged as before, and other text can be selected normally. A click
 inside the selection clears it, while double and triple clicks still select
 words and lines.
 
-Drops into kitty follow the receiving window's :opt:`paste_actions` settings.
+Drops into mist follow the receiving window's :opt:`paste_actions` settings.
 Multiline text or text containing control codes can therefore require confirmation.
 """,
 )
@@ -1669,7 +1669,7 @@ opt(
     option_type='render_interval',
     ctype='!render_interval',
     long_text="""
-Controls how often kitty redraws the screen. kitty only ever redraws when
+Controls how often mist redraws the screen. mist only ever redraws when
 something has changed, this option controls the pacing of redraws when
 the screen is changing rapidly, for example, when scrolling or when a lot of
 output is being printed.
@@ -1679,12 +1679,12 @@ monitor the window is on. Redraws happen at most once per refresh of the
 monitor, as signalled by the windowing system, which prevents
 :link:`screen tearing <https://en.wikipedia.org/wiki/Screen_tearing>` and
 wasted work. On X11, this requires the X server to support the Present
-extension, without it, kitty falls back to syncing using buffer swaps, which
+extension, without it, mist falls back to syncing using buffer swaps, which
 block, and redraws at most 100 times a second. Note that on X11 with the
 proprietary NVIDIA driver, a :link:`driver bug
 <https://forums.developer.nvidia.com/t/390898>` combined with a :link:`KWin bug
 <https://bugs.kde.org/show_bug.cgi?id=529729>` can make the whole KDE desktop
-very slow while kitty is redrawing. To work around it, either set this option
+very slow while mist is redrawing. To work around it, either set this option
 to a number, such as :code:`10`, or run KWin with the environment variable
 :code:`KWIN_X11_FORCE_SOFTWARE_VSYNC` set to :code:`1`.
 
@@ -1695,15 +1695,15 @@ this to reduce energy usage on high refresh rate monitors.
 
 Alternately, you can specify just a number which is the minimum interval
 between redraws in milliseconds, for example, :code:`8` for at most ~120 redraws
-per second. In this mode kitty does not sync to the monitor, it redraws as soon as
+per second. In this mode mist does not sync to the monitor, it redraws as soon as
 something changes, as long as at least the specified interval has elapsed since
 the previous redraw. This can slightly reduce latency at the cost of more
 energy usage and, on X11 without a compositor, screen tearing. On Wayland, the
 compositor never displays more frames than the monitor refresh rate, so extra
 frames are wasted work, the only benefit is slightly lower latency.
 
-In both modes, kitty stops redrawing windows that the windowing system reports
-as hidden. On Wayland, when not syncing to the monitor, kitty stops redrawing
+In both modes, mist stops redrawing windows that the windowing system reports
+as hidden. On Wayland, when not syncing to the monitor, mist stops redrawing
 a quarter of a second after the compositor stops sending it frame events.
 
 The first redraw after a period of no changes always happens immediately in
@@ -1724,10 +1724,10 @@ opt(
     'metal vulkan opengl software',
     option_type='gpu_driver',
     long_text="""
-The GPU drivers kitty uses to render, as a space or comma separated list, in
-order of preference. kitty uses the first driver in the list that works on your
+The GPU drivers mist uses to render, as a space or comma separated list, in
+order of preference. mist uses the first driver in the list that works on your
 system, skipping drivers that are not available on your platform or were not
-included in the build of kitty. The available drivers are: :code:`metal`
+included in the build of mist. The available drivers are: :code:`metal`
 (macOS), :code:`vulkan` (Linux and BSD) and :code:`opengl` (all platforms).
 
 The special value :code:`software` renders on the CPU, without a GPU, using
@@ -1738,10 +1738,10 @@ slow. It is available only on Linux and BSD. The other drivers skip
 software renderers, so that a working GPU is always preferred, unless they
 are last in the list. Remove :code:`software` from the list to never use
 software rendering, or put it first to always use it. When software rendering
-is used, kitty shows a message saying so for a few seconds in every new OS
+is used, mist shows a message saying so for a few seconds in every new OS
 window.
 
-Use :option:`kitty --debug-rendering` to see which driver is used and why
+Use :option:`mist --debug-rendering` to see which driver is used and why
 others were rejected. Changing this option by reloading the config is not
 supported.
 """,
@@ -1774,7 +1774,7 @@ in and out over the specified duration. The :term:`easing function` used for the
 For example, :code:`2.0 linear` will casuse the flash to fade in and out linearly. The default
 if unspecified is to use :code:`ease-in-out` which fades slowly at the start, middle and end.
 You can specify different easing functions for the fade-in and fade-out parts, like this:
-:code:`2.0 ease-in linear`. kitty
+:code:`2.0 ease-in linear`. mist
 supports all the :link:`CSS easing functions <https://developer.mozilla.org/en-US/docs/Web/CSS/easing-function>`.
 For different effects, such as shaking the screen on a bell, you can instead use :opt:`custom_shaders`, for example,
 :code:`custom_shaders screen-shake`.
@@ -1827,7 +1827,7 @@ opt(
     option_type='to_cmdline',
     long_text="""
 Program to run when a bell occurs. The environment variable
-:envvar:`KITTY_CHILD_CMDLINE` can be used to get the program running in the
+:envvar:`MIST_CHILD_CMDLINE` can be used to get the program running in the
 window in which the bell occurred.
 """,
 )
@@ -1838,8 +1838,8 @@ opt(
     option_type='to_bool',
     ctype='bool',
     long_text="""
-Show a badge on kitty's dock icon when a bell occurs and kitty is not the
-active application (macOS only). The badge is automatically cleared when kitty
+Show a badge on mist's dock icon when a bell occurs and mist is not the
+active application (macOS only). The badge is automatically cleared when mist
 regains focus.
 """,
 )
@@ -1854,7 +1854,7 @@ Path to a sound file to play as the bell sound. If set to :code:`none`, the
 system default bell sound is used. Must be in a format supported by the
 operating systems sound API, such as WAV or OGA on Linux (libcanberra) or AIFF,
 MP3 or WAV on macOS (NSSound). Relative paths are resolved
-with respect to the kitty config directory.
+with respect to the mist config directory.
 """,
 )
 
@@ -1863,7 +1863,7 @@ opt(
     '__custom',
     ctype='!bell_theme',
     long_text="""
-The XDG Sound Theme kitty will use to play the bell sound.
+The XDG Sound Theme mist will use to play the bell sound.
 On Wayland, when the compositor supports it, it is asked to play the system default
 bell sound, and this setting has no effect. This setting defaults to the custom theme name specified in the
 :link:`XDG Sound theme specification <https://specifications.freedesktop.org/sound-theme-spec/latest/sound_lookup.html>,
@@ -1891,7 +1891,7 @@ opt(
     option_type='to_bool',
     long_text="""
 If enabled, the :term:`OS Window <os_window>` size and maximize state will be remembered so that
-new instances of kitty will have the same size as the previous instance.
+new instances of mist will have the same size as the previous instance.
 If disabled, the :term:`OS Window <os_window>` will initially have size
 configured by initial_window_width/height, in pixels. You can use a suffix of
 "c" on the width/height values to have them interpreted as number of cells
@@ -1918,11 +1918,11 @@ opt(
     option_type='to_bool',
     long_text="""
 If enabled, the :term:`OS Window <os_window>` position will be remembered so that
-new instances of kitty will have the same position as the previous instance.
+new instances of mist will have the same position as the previous instance.
 If disabled, the :term:`OS Window <os_window>` will be placed by the window manager.
 Note that remembering of position only works if the underlying desktop environment/window
-manager supports it. It never works on Wayland. See also :option:`kitty --position` to
-specify the position when launching kitty.
+manager supports it. It never works on Wayland. See also :option:`mist --position` to
+specify the position when launching mist.
 """,
 )
 
@@ -1943,7 +1943,7 @@ opt(
     '2',
     option_type='positive_int',
     long_text="""
-The step size (in units of cell width/cell height) to use when resizing kitty
+The step size (in units of cell width/cell height) to use when resizing mist
 windows in a layout with the shortcut :sc:`start_resizing_window`. The cells
 value is used for horizontal resizing, and the lines value is used for vertical
 resizing.
@@ -2004,7 +2004,7 @@ Draw borders around a window even when there is only a single window visible. Wh
 enabled and there is only a single window, full borders are drawn around it (as if
 :opt:`draw_minimal_borders` is false). The border will show in the active color when
 the window is focused and the OS window has focus, and in the inactive color when the
-OS window loses focus. This provides a clear visual indicator of whether the kitty
+OS window loses focus. This provides a clear visual indicator of whether the mist
 window is focused. When there are multiple windows visible, this option has no effect
 and normal border drawing rules apply.
 """,
@@ -2142,10 +2142,10 @@ Fade the content in inactive windows by the specified amount. This must be a
 number between -1 and 1. The absolute value controls the actual
 opacity, with zero being fully faded and one being fully opaque. When a positive number is
 used the text is faded even if only a single window is visible when the OS window
-is not focused. Negative numbers means that text is only faded when more than one kitty window
+is not focused. Negative numbers means that text is only faded when more than one mist window
 is visible in an OS Window. Fading happens in all but the active window, even if the OS Window
 is not focused. Thus this is useful if you want to rely on the window manager to indicate OS Window focus
-and this feature to indicate which kitty window is active inside the OS Window. For alternate dimming/highlighting
+and this feature to indicate which mist window is active inside the OS Window. For alternate dimming/highlighting
 strategies, you can use :opt:`custom_shaders` for example: :code:`custom_shaders dim-inactive-windows`.
 """,
 )
@@ -2180,8 +2180,8 @@ opt(
     ctype='!window_logo_path',
     long_text="""
 Path to a logo image. Must be in PNG/JPEG/WEBP/GIF/TIFF/BMP format. Relative paths are interpreted
-relative to the kitty config directory. The logo is displayed in a corner of
-every kitty window. The position is controlled by :opt:`window_logo_position`.
+relative to the mist config directory. The logo is displayed in a corner of
+every mist window. The position is controlled by :opt:`window_logo_position`.
 Individual windows can be configured to have different logos either using the
 :ac:`launch` action or the :doc:`remote control <remote-control>` facility.
 """,
@@ -2234,14 +2234,14 @@ opt(
     option_type='resize_debounce_time',
     ctype='!resize_debounce_time',
     long_text="""
-The time to wait (in seconds) before asking the program running in kitty to resize and
+The time to wait (in seconds) before asking the program running in mist to resize and
 redraw the screen during a live resize of the OS window, when no new resize
 events have been received, i.e. when resizing is either paused or finished.
 On platforms such as macOS, where the operating system sends events corresponding
 to the start and end of a live resize, the second number is used for
-redraw-after-pause since kitty can distinguish between a pause and end of
+redraw-after-pause since mist can distinguish between a pause and end of
 resizing. On such systems the first number is ignored and redraw is immediate
-after end of resize. On other systems only the first number is used so that kitty
+after end of resize. On other systems only the first number is used so that mist
 is "ready" quickly after the end of resizing, while not also continuously
 redrawing, to save energy.
 """,
@@ -2270,7 +2270,7 @@ opt(
 Fluid adaptive rendering: while the OS window is being resized, the terminal
 grid (rows and columns) is rendered smoothly scaled to fit the window at all
 times, so the content never jumps or flickers mid-resize. The actual grid is
-still reflowed and the program running in kitty is still notified with SIGWINCH
+still reflowed and the program running in mist is still notified with SIGWINCH
 at the usual debounce point (see :opt:`resize_debounce_time`), so terminal
 correctness is unaffected. Set to :code:`no` for the classic behavior where the
 stale grid stays at its old size until the resize finishes.
@@ -2312,7 +2312,7 @@ opt(
     option_type='confirm_close',
     long_text="""
 Ask for confirmation when closing an OS window or a tab with at least this
-number of kitty windows in it by window manager (e.g. clicking the window close
+number of mist windows in it by window manager (e.g. clicking the window close
 button or pressing the operating system shortcut to close windows) or by the
 :ac:`close_tab` action. A value of zero disables confirmation. This confirmation
 also applies to requests to quit the entire application (all OS windows, via the
@@ -2332,12 +2332,12 @@ opt(
     option_type='to_bool',
     ctype='bool',
     long_text="""
-When disabled, kitty quits without asking for confirmation when you log out, restart
-or shut down the computer, so that it does not hold up the logout. Quitting kitty
+When disabled, mist quits without asking for confirmation when you log out, restart
+or shut down the computer, so that it does not hold up the logout. Quitting mist
 in any other way still asks for confirmation as specified by :opt:`confirm_os_window_close`.
-Note that programs running in kitty windows are terminated without warning, use
-:opt:`restore_session_after_logout` to have kitty restore its windows and scrollback
-the next time it starts. Only has an effect on macOS, as on other platforms kitty
+Note that programs running in mist windows are terminated without warning, use
+:opt:`restore_session_after_logout` to have mist restore its windows and scrollback
+the next time it starts. Only has an effect on macOS, as on other platforms mist
 cannot hold up the logout, it is simply terminated when the desktop session ends.
 """,
 )
@@ -2348,10 +2348,10 @@ opt(
     option_type='float',
     ctype='double',
     long_text="""
-Control dragging window borders to resize kitty windows. This is the tolerance in pts
+Control dragging window borders to resize mist windows. This is the tolerance in pts
 for the region around window borders where pressing the left mouse button
 will start the dragging of window borders. Use a large negative value such as -200 to disable
-dragging of borders. Note that because kitty uses layouts, dragging borders does not
+dragging of borders. Note that because mist uses layouts, dragging borders does not
 actually resize the window itself, but instead, the layout row/column/slot, which can result
 in multiple windows getting resized.
 """,
@@ -2395,7 +2395,7 @@ the tab bar, the title bar is only redrawn when something changes, such as the w
 the working directory being reported by :ref:`shell_integration`, so :code:`{window.wd}` does not
 follow a change of directory that is not accompanied by one of these.
 You can also provide a custom :code:`draw_window_title(data)` function in
-:file:`window_title_bar.py` in the kitty config directory, exposed as :code:`{custom}`.
+:file:`window_title_bar.py` in the mist config directory, exposed as :code:`{custom}`.
 """,
 )
 
@@ -2512,9 +2512,9 @@ The tab bar style, can be one of:
     (See also :opt:`tab_powerline_style`)
 :code:`custom`
     A user-supplied Python function called draw_tab is loaded from the file
-    :file:`tab_bar.py` in the kitty config directory. For examples of how to
+    :file:`tab_bar.py` in the mist config directory. For examples of how to
     write such a function, see the functions named :code:`draw_tab_with_*` in
-    kitty's source code: :file:`kitty/tab_bar.py`. See also
+    mist's source code: :file:`mist/tab_bar.py`. See also
     :disc:`this discussion <4447>`
     for examples from kitty users.
 :code:`hidden`
@@ -2632,7 +2632,7 @@ opt(
     ctype='int',
     long_text="""
 The maximum number of cells that can be used to render the text in a tab.
-A value of zero means that no limit is applied. For vertical tab bars, kitty
+A value of zero means that no limit is applied. For vertical tab bars, mist
 uses a default sidebar width sized for about twenty title cells when this is
 left unset. When it is set, the sidebar is made just wide enough to fit titles
 of this length along with the decorations drawn by :opt:`tab_bar_style`. With
@@ -2701,9 +2701,9 @@ use :code:`{sup.index}`. All data available is:
 :code:`layout_name`
     The current layout name.
 :code:`session_name`
-    The name of the kitty session file from which this tab was created, if any.
+    The name of the mist session file from which this tab was created, if any.
 :code:`active_session_name`
-    The name of the kitty session file from which the active window in this tab was created, if any.
+    The name of the mist session file from which the active window in this tab was created, if any.
 :code:`num_windows`
     The number of windows in the tab.
 :code:`num_window_groups`
@@ -2740,10 +2740,10 @@ use :code:`{sup.index}`. All data available is:
     The current memory usage of all child process of the tab and their descendants
 :code:`custom`
     This will call a function named :code:`draw_title(data)` from the file :file:`tab_bar.py` placed in
-    the kitty config directory. The function will be passed a dictionary of data, the same data that
+    the mist config directory. The function will be passed a dictionary of data, the same data that
     can be used in this template. It can then perform arbitrarily complex processing and return a string.
     For example: :code:`tab_title_template "{custom}"` will use the output of the function as the tab title.
-    Any print statements in the :code:`draw_title()` will print to the STDOUT of the kitty process, useful
+    Any print statements in the :code:`draw_title()` will print to the STDOUT of the mist process, useful
     for debugging.
 
 
@@ -2858,7 +2858,7 @@ the default terminal background, so that things like the status bar in vim,
 powerline prompts, etc. still look good. But it means that if you use a color
 theme with a background color in your editor, it will not be rendered as
 transparent. Instead you should change the default background color in your
-kitty config and not use a background color in the editor color scheme. Or use
+mist config and not use a background color in the editor color scheme. Or use
 the escape codes to set the terminals default colors in a shell script to
 launch your editor. See also :opt:`transparent_background_colors`.
 Be aware that using a value less than 1.0 is a (possibly
@@ -2904,7 +2904,7 @@ it is rendered semi-transparent using the specified opacity.
 
 Useful in more complex UIs like editors where you could want more than a single background color
 to be rendered as transparent, for instance, for a cursor highlight line background or a highlighted block.
-Terminal applications can set this color using :ref:`The kitty color control <color_control>`
+Terminal applications can set this color using :ref:`The mist color control <color_control>`
 escape code.
 
 The syntax for specifying colors is: :code:`color@opacity`, where the :code:`@opacity`
@@ -3035,7 +3035,7 @@ opt(
 How to fill in any colors that are unset (set to :code:`none`) in the 256-color palette.
 By default, for legacy compatibility, these are set to the fixed set of values used by historic terminals.
 
-Instead, you can have kitty :link:`generate them based on the first 16 colors <https://gist.github.com/jake-stewart/0a8ea46159a7da2c808e5be2177e1783>`.
+Instead, you can have mist :link:`generate them based on the first 16 colors <https://gist.github.com/jake-stewart/0a8ea46159a7da2c808e5be2177e1783>`.
 
 The value :code:`semantic` means use an algorithm that gives good readability in light themes
 but changes the meaning of some colors compared to the fixed color encoding. The value
@@ -3140,7 +3140,7 @@ agr(
     'colors.wide_gamut',
     'Wide gamut color formats',
     """
-kitty supports modern wide gamut color formats including OKLCH and CIE LAB for precise
+mist supports modern wide gamut color formats including OKLCH and CIE LAB for precise
 color specification. These formats can be used anywhere a color value is accepted
 (foreground, background, color0-color255, etc.).
 
@@ -3176,13 +3176,13 @@ opt(
     '.',
     long_text="""
 The terminal based text editor (such as :program:`vim` or :program:`nano`) to
-use when editing the kitty config file or similar tasks.
+use when editing the mist config file or similar tasks.
 
 The default value of :code:`.` means to use the environment variables
 :envvar:`VISUAL` and :envvar:`EDITOR` in that order. If these variables aren't
-set, kitty will run your :opt:`shell` (:code:`$SHELL -l -i -c env`) to see if
+set, mist will run your :opt:`shell` (:code:`$SHELL -l -i -c env`) to see if
 your shell startup rc files set :envvar:`VISUAL` or :envvar:`EDITOR`. If that
-doesn't work, kitty will cycle through various known editors (:program:`vim`,
+doesn't work, mist will cycle through various known editors (:program:`vim`,
 :program:`emacs`, etc.) and take the first one that exists on your system.
 """,
 )
@@ -3210,9 +3210,9 @@ opt(
     add_to_default=False,
     has_secret=True,
     long_text="""
-Allow other programs to control kitty using passwords. This option can be
+Allow other programs to control mist using passwords. This option can be
 specified multiple times to add multiple passwords. If no passwords are present
-kitty will ask the user for permission if a program tries to use remote control
+mist will ask the user for permission if a program tries to use remote control
 with a password. A password can also *optionally* be associated with a set of
 allowed remote control actions. For example::
 
@@ -3238,7 +3238,7 @@ For example::
 
     remote_control_password "my passphrase" my_rc_command_checker.py
 
-Relative paths are resolved from the kitty configuration directory.
+Relative paths are resolved from the mist configuration directory.
 See :ref:`rc_custom_auth` for details.
 """,
 )
@@ -3248,8 +3248,8 @@ opt(
     'no',
     choices=('password', 'socket-only', 'socket', 'no', 'n', 'false', 'yes', 'y', 'true'),
     long_text="""
-Allow other programs to control kitty. If you turn this on, other programs can
-control all aspects of kitty, including sending text to kitty windows, opening
+Allow other programs to control mist. If you turn this on, other programs can
+control all aspects of mist, including sending text to mist windows, opening
 new windows, closing windows, reading the content of windows, etc. Note that
 this even works over SSH connections. The default setting of :code:`no`
 prevents any form of remote control. The meaning of the various values are:
@@ -3281,15 +3281,15 @@ opt(
     'none',
     long_text="""
 Listen to the specified socket for remote control connections. Note that this
-will apply to all kitty instances. It can be overridden by the :option:`kitty
+will apply to all mist instances. It can be overridden by the :option:`mist
 --listen-on` command line option. For UNIX sockets, such as
 :code:`unix:${TEMP}/mykitty` or :code:`unix:@mykitty` (on Linux). Environment
 variables are expanded and relative paths are resolved with respect to the
 temporary directory. If :code:`{kitty_pid}` is present, then it is replaced by
-the PID of the kitty process, otherwise the PID of the kitty process is
+the PID of the mist process, otherwise the PID of the mist process is
 appended to the value, with a hyphen. For TCP sockets such as
 :code:`tcp:localhost:0` a random port is always used even if a non-zero port
-number is specified.  See the help for :option:`kitty --listen-on` for more
+number is specified.  See the help for :option:`mist --listen-on` for more
 details. Note that this will be ignored unless :opt:`allow_remote_control` is
 set to either: :code:`yes`, :code:`socket` or :code:`socket-only`.
 Changing this option by reloading the config is not supported.
@@ -3314,10 +3314,10 @@ recursively, for example::
 The value of :code:`VAR2` will be :code:`<path to home directory>/a/b`.
 
 Use the special
-value :code:`read_from_shell` to have kitty read the specified variables from
+value :code:`read_from_shell` to have mist read the specified variables from
 your :opt:`login shell <shell>` configuration.
-Useful if your shell startup files setup a bunch of environment variables that you want available to kitty and
-in kitty session files. Each variable name is treated as a glob pattern to match. For example:
+Useful if your shell startup files setup a bunch of environment variables that you want available to mist and
+in mist session files. Each variable name is treated as a glob pattern to match. For example:
 :code:`env read_from_shell=PATH LANG LC_* XDG_* EDITOR VISUAL`. Note that these variables are only
 read after the configuration is fully processed, thus they are not available for recursive expansion and
 they will override any variables set by other :opt:`env` directives.
@@ -3344,7 +3344,7 @@ opt(
     option_type='filter_notification',
     add_to_default=False,
     long_text="""
-Specify rules to filter out notifications sent by applications running in kitty.
+Specify rules to filter out notifications sent by applications running in mist.
 Can be specified multiple times to create multiple filter rules. A rule specification
 is of the form :code:`field:regexp`. A filter rule
 can match on any of the fields: :code:`title`, :code:`body`, :code:`app`, :code:`type`.
@@ -3362,8 +3362,8 @@ The field :code:`app` is the name of the application sending the notification an
 is the type of the notification. Not all applications will send these fields, so you can also
 match on the title and body of the notification text. More sophisticated programmatic filtering
 and custom actions on notifications can be done by creating a notifications.py file in the
-kitty config directory (:file:`~/.config/kitty`). An annotated sample is
-:link:`available <https://github.com/kovidgoyal/kitty/blob/master/docs/notifications.py>`.
+mist config directory (:file:`~/.config/mist`). An annotated sample is
+:link:`available <https://github.com/kovidgoyal/mist/blob/master/docs/notifications.py>`.
 """,
 )
 
@@ -3375,7 +3375,7 @@ opt(
     long_text="""
 Path to python file which will be loaded for :ref:`watchers`. Can be specified
 more than once to load multiple watchers. The watchers will be added to every
-kitty window. Relative paths are resolved relative to the kitty config
+mist window. Relative paths are resolved relative to the mist config
 directory. Note that reloading the config will only affect windows created after
 the reload.
 """,
@@ -3387,7 +3387,7 @@ opt(
     option_type='store_multiple',
     add_to_default=False,
     long_text="""
-Control where kitty finds the programs to run. The default search order is:
+Control where mist finds the programs to run. The default search order is:
 First search the system wide :code:`PATH`, then :file:`~/.local/bin` and
 :file:`~/bin`. If still not found, the :code:`PATH` defined in the login shell
 after sourcing all its startup files is tried. Finally, if present, the
@@ -3412,7 +3412,7 @@ opt(
     '24',
     option_type='float',
     long_text="""
-The interval to periodically check if an update to kitty is available (in
+The interval to periodically check if an update to mist is available (in
 hours). If an update is found, a system notification is displayed informing you
 of the available update. The default is to check every 24 hours, set to zero to
 disable. Update checking is only done by the official binary builds. Distro
@@ -3430,7 +3430,7 @@ Automatically reload configuration files when they are changed. The setting
 is the number of seconds to wait before reloading the config files. This allows
 multiple changes to be debounced. Use a negative value to disable automatic reload.
 You can manually reload with :sc:`reload_config_file`. Note that automatic
-reload works only if the :file:`kitty.conf` already exists when kitty is started.
+reload works only if the :file:`mist.conf` already exists when mist is started.
 Changes to this setting by reloading configuration are ignored.
 """,
 )
@@ -3440,12 +3440,12 @@ opt(
     'none',
     option_type='config_or_absolute_path',
     long_text="""
-Path to a session file to use for all kitty instances. Can be overridden by
-using the :option:`kitty --session` :code:`=none` command line option for individual
-instances. See :ref:`sessions` in the kitty documentation for details. Note that
-relative paths are interpreted with respect to the kitty config directory.
+Path to a session file to use for all mist instances. Can be overridden by
+using the :option:`mist --session` :code:`=none` command line option for individual
+instances. See :ref:`sessions` in the mist documentation for details. Note that
+relative paths are interpreted with respect to the mist config directory.
 Environment variables in the path are expanded. Changing this option by
-reloading the config is not supported. Note that if kitty is invoked with command line
+reloading the config is not supported. Note that if mist is invoked with command line
 arguments specifying a command to run, this option is ignored.
 """,
 )
@@ -3455,14 +3455,14 @@ opt(
     'no',
     option_type='to_bool',
     long_text="""
-If enabled, when you log out, restart or shut down the computer while kitty is running,
-kitty saves its current state as a :ref:`session <sessions>`, including the size, position
+If enabled, when you log out, restart or shut down the computer while mist is running,
+mist saves its current state as a :ref:`session <sessions>`, including the size, position
 and state of every :term:`OS Window <os_window>` and the scrollback of every window. The next
-time kitty is started, it restores that session, instead of using :opt:`startup_session`.
-If several kitty instances were running, each is restored as a separate kitty instance, with the
+time mist is started, it restores that session, instead of using :opt:`startup_session`.
+If several mist instances were running, each is restored as a separate mist instance, with the
 command line arguments and environment it originally had. Programs that were running in windows,
 other than the shell, are not started again. The saved session is used only once, and only when
-kitty is started without :option:`kitty --session` or a command to run. The saved state is deleted
+mist is started without :option:`mist --session` or a command to run. The saved state is deleted
 once it has been restored. On macOS, it is encrypted, with a key stored in your login keychain. Note
 that despite the encryption any process that runs as you can access the stored session data.
 On Linux, it is not encrypted and this requires a desktop portal that supports monitoring the
@@ -3475,7 +3475,7 @@ opt(
     'write-clipboard write-primary read-clipboard-ask read-primary-ask',
     option_type='clipboard_control',
     long_text="""
-Allow programs running in kitty to read and write from the clipboard. You can
+Allow programs running in mist to read and write from the clipboard. You can
 control exactly which actions are allowed. The possible actions are:
 :code:`write-clipboard`, :code:`read-clipboard`, :code:`write-primary`,
 :code:`read-primary`, :code:`read-clipboard-ask`, :code:`read-primary-ask`. The
@@ -3492,7 +3492,7 @@ opt(
     '512',
     option_type='positive_float',
     long_text="""
-The maximum size (in MB) of data from programs running in kitty that will be
+The maximum size (in MB) of data from programs running in mist that will be
 stored for writing to the system clipboard. A value of zero means no size limit
 is applied. Programs using the :doc:`clipboard protocol <clipboard>` that try to
 write more data than this are sent an ``EFBIG`` error and their data is
@@ -3522,7 +3522,7 @@ opt(
 Process :term:`hyperlink <hyperlinks>` escape sequences (OSC 8). If disabled OSC
 8 escape sequences are ignored. Otherwise they become clickable links, that you
 can click with the mouse or by using the :doc:`hints kitten </kittens/hints>`.
-The special value of :code:`ask` means that kitty will ask before opening the
+The special value of :code:`ask` means that mist will ask before opening the
 link when clicked.
 """,
 )
@@ -3548,8 +3548,8 @@ opt(
     choices=('yes', 'y', 'true', 'no', 'n', 'false', 'ask'),
     long_text="""
 Control whether programs running in the terminal can request new windows to be
-created. The canonical example is :ref:`clone-in-kitty <clone_shell>`. By
-default, kitty will ask for permission for each clone request. Allowing cloning
+created. The canonical example is :ref:`clone-in-mist <clone_shell>`. By
+default, mist will ask for permission for each clone request. Allowing cloning
 unconditionally gives programs running in the terminal (including over SSH)
 permission to execute arbitrary code, as the user who is running the terminal,
 on the computer that the terminal is running on.
@@ -3561,7 +3561,7 @@ opt(
     'venv,conda,env_var,path',
     option_type='clone_source_strategies',
     long_text="""
-Control what shell code is sourced when running :command:`clone-in-kitty`
+Control what shell code is sourced when running :command:`clone-in-mist`
 in the newly cloned window. The supported strategies are:
 
 :code:`venv`
@@ -3572,10 +3572,10 @@ in the newly cloned window. The supported strategies are:
     environments created by :program:`conda`.
 :code:`env_var`
     Execute the contents of the environment variable
-    :envvar:`KITTY_CLONE_SOURCE_CODE` with :code:`eval`.
+    :envvar:`MIST_CLONE_SOURCE_CODE` with :code:`eval`.
 :code:`path`
     Source the file pointed to by the environment variable
-    :envvar:`KITTY_CLONE_SOURCE_PATH`.
+    :envvar:`MIST_CLONE_SOURCE_PATH`.
 
 This option must be a comma separated list of the above values. Only the
 first valid match, in the order specified, is sourced.
@@ -3654,7 +3654,7 @@ Some more examples::
 
 opt(
     'term',
-    'xterm-kitty',
+    'xterm-mist',
     long_text="""
 The value of the :envvar:`TERM` environment variable to set. Changing this can
 break many terminal programs, only change it if you know what you are doing, not
@@ -3675,8 +3675,8 @@ opt(
     long_text="""
 The value of the :envvar:`TERMINFO` environment variable to set. This variable is
 used by programs running in the terminal to search for terminfo databases. The default value
-of :code:`path` causes kitty to set it to a filesystem location containing the
-kitty terminfo database. A value of :code:`direct` means put the entire database into
+of :code:`path` causes mist to set it to a filesystem location containing the
+mist terminfo database. A value of :code:`direct` means put the entire database into
 the env var directly. This can be useful when connecting to containers, for example. But,
 note that not all software supports this. A value of :code:`none` means do not touch the variable.
 """,
@@ -3688,11 +3688,11 @@ opt(
     'no',
     option_type='to_bool',
     long_text="""
-Forward STDOUT and STDERR of the kitty process to child processes.
+Forward STDOUT and STDERR of the mist process to child processes.
 This is useful for debugging as it
-allows child processes to print to kitty's STDOUT directly. For example,
-:code:`echo hello world >&$KITTY_STDIO_FORWARDED` in a shell will print
-to the parent kitty's STDOUT. Sets the :code:`KITTY_STDIO_FORWARDED=fdnum`
+allows child processes to print to mist's STDOUT directly. For example,
+:code:`echo hello world >&$MIST_STDIO_FORWARDED` in a shell will print
+to the parent mist's STDOUT. Sets the :code:`MIST_STDIO_FORWARDED=fdnum`
 environment variable so child processes know about the forwarding. Note that
 on macOS this prevents the shell from being run via the login utility so getlogin()
 will not work in programs run in this session.
@@ -3706,7 +3706,7 @@ opt(
     add_to_default=False,
     ctype='!menu_map',
     long_text="""
-Specify entries for various menus in kitty. Currently only the global menubar on macOS
+Specify entries for various menus in mist. Currently only the global menubar on macOS
 is supported. For example::
 
    menu_map global "Actions::Launch something special" launch --hold --type=os-window sh -c "echo hello world"
@@ -3729,12 +3729,12 @@ opt(
     option_type='titlebar_color',
     ctype='uint',
     long_text="""
-The color of the kitty window's titlebar on Wayland systems with client
+The color of the mist window's titlebar on Wayland systems with client
 side window decorations such as GNOME. A value of :code:`system` means to use
 the default system colors, following the desktop light/dark preference. If the
 desktop has no preference, the titlebar follows the background color of the
-currently active kitty window. A value of :code:`background` means to always use the
-background color of the currently active kitty window and finally you can use an
+currently active mist window. A value of :code:`background` means to always use the
+background color of the currently active mist window and finally you can use an
 arbitrary color, such as :code:`#12af59` or :code:`red`.
 
 The titlebar font, its size, the placement of the buttons and the actions
@@ -3749,7 +3749,7 @@ opt(
     option_type='macos_titlebar_color',
     ctype='int',
     long_text="""
-The color of the kitty window's titlebar on macOS. A value of
+The color of the mist window's titlebar on macOS. A value of
 :code:`system` means to use the default system color, :code:`light` or
 :code:`dark` can also be used to set it explicitly. A value of
 :code:`background` means to use the background color of the currently active
@@ -3767,16 +3767,16 @@ opt(
     ctype='uint',
     long_text="""
 Use the :kbd:`Option` key as an :kbd:`Alt` key on macOS. With this set to
-:code:`no`, kitty will use the macOS native :kbd:`Option+Key` to enter Unicode
+:code:`no`, mist will use the macOS native :kbd:`Option+Key` to enter Unicode
 character behavior. This will break any :kbd:`Alt+Key` keyboard shortcuts in
 your terminal programs, but you can use the macOS Unicode input technique. You
 can use the values: :code:`left`, :code:`right` or :code:`both` to use only the
-left, right or both :kbd:`Option` keys as :kbd:`Alt`, instead. Note that kitty
+left, right or both :kbd:`Option` keys as :kbd:`Alt`, instead. Note that mist
 itself always treats :kbd:`Option` the same as :kbd:`Alt`. This means you cannot
-use this option to configure different kitty shortcuts for :kbd:`Option+Key`
-vs. :kbd:`Alt+Key`. Also, any kitty shortcuts using :kbd:`Option/Alt+Key` will
+use this option to configure different mist shortcuts for :kbd:`Option+Key`
+vs. :kbd:`Alt+Key`. Also, any mist shortcuts using :kbd:`Option/Alt+Key` will
 take priority, so that any such key presses will not be passed to terminal
-programs running inside kitty. Changing this option by reloading the config is
+programs running inside mist. Changing this option by reloading the config is
 not supported.
 """,
 )
@@ -3787,7 +3787,7 @@ opt(
     option_type='to_bool',
     ctype='bool',
     long_text="""
-Hide the kitty window from running tasks on macOS (:kbd:`⌘+Tab` and the Dock).
+Hide the mist window from running tasks on macOS (:kbd:`⌘+Tab` and the Dock).
 Changing this option by reloading the config is not supported.
 """,
 )
@@ -3798,8 +3798,8 @@ opt(
     option_type='to_bool',
     ctype='bool',
     long_text="""
-Have kitty quit when all the top-level windows are closed on macOS. By default,
-kitty will stay running, even with no open windows, as is the expected behavior
+Have mist quit when all the top-level windows are closed on macOS. By default,
+mist will stay running, even with no open windows, as is the expected behavior
 on macOS.
 """,
 )
@@ -3810,7 +3810,7 @@ opt(
     option_type='to_bool',
     ctype='bool',
     long_text="""
-Disable this if you want kitty top-level OS windows to not be resizable on
+Disable this if you want mist top-level OS windows to not be resizable on
 macOS.
 """,
 )
@@ -3824,7 +3824,7 @@ opt(
 Draw an extra border around the font with the given width, to increase
 legibility at small font sizes on macOS. For example, a value of :code:`0.75`
 will result in rendering that looks similar to sub-pixel antialiasing at common
-font sizes. Note that in modern kitty, this option is obsolete (although still
+font sizes. Note that in modern mist, this option is obsolete (although still
 supported). Consider using :opt:`text_composition_strategy` instead.
 """,
 )
@@ -3847,7 +3847,7 @@ opt(
     ctype='bool',
     long_text="""
 When using :opt:`macos_traditional_fullscreen`, ignore the safe area insets on
-displays such as MacBook screens with a notch. This allows kitty to use the
+displays such as MacBook screens with a notch. This allows mist to use the
 full display frame instead of leaving space for the notch area.
 """,
 )
@@ -3859,7 +3859,7 @@ opt(
     ctype='bool',
     long_text="""
 Use the physical screen frame instead of the visible frame when placing macOS
-desktop panels such as those created by :code:`kitty +kitten panel`. This allows
+desktop panels such as those created by :code:`mist +kitten panel`. This allows
 panels to draw in areas normally reserved for the native menu bar or Dock.
 See also :opt:`macos_ns_window_layer`.
 """,
@@ -3974,7 +3974,7 @@ used in CJK text, CJK users might prefer::
 
     ime_preedit_style underline=dashed
 
-And to get the reverse video of older kitty versions::
+And to get the reverse video of older mist versions::
 
     ime_preedit_style reverse
 """,
@@ -4013,7 +4013,7 @@ Simple shortcut mapping is done with the :code:`map` directive. For full details
 on advanced mapping including modal and per application maps, see :doc:`mapping`.
 Some quick examples to illustrate common tasks::
 
-    # unmap a keyboard shortcut, passing it to the program running in kitty
+    # unmap a keyboard shortcut, passing it to the program running in mist
     map kitty_mod+space
     # completely ignore a keyboard event
     map ctrl+alt+f1 discard_event
@@ -4071,9 +4071,9 @@ Ordering among :opt:`remap_modifiers` items matters only in that the last item f
 a given source wins.
 
 The remapping happens before anything else looks at the event, so it is
-application wide: kitty's own keyboard shortcuts, :opt:`kitty_mod`,
+application wide: mist's own keyboard shortcuts, :opt:`kitty_mod`,
 :code:`mouse_map` and the keys sent to the program running in the terminal all
-see the remapped modifier. Every mapping in :file:`kitty.conf` is therefore
+see the remapped modifier. Every mapping in :file:`mist.conf` is therefore
 written in terms of the modifier a key *becomes*, not the one printed on the
 keycap — including the built-in shortcuts, so :code:`remap_modifiers super:ctrl`
 moves every default :code:`ctrl+shift+…` binding onto the physical Super key
@@ -4097,7 +4097,7 @@ reports. A destination of :kbd:`hyper` or :kbd:`meta` cannot be expressed in
 Cocoa's modifier flags, so such a remap is left unapplied there rather than
 silently losing the modifier.
 
-On Wayland, kitty only detects the :kbd:`hyper` and :kbd:`meta` modifiers when
+On Wayland, mist only detects the :kbd:`hyper` and :kbd:`meta` modifiers when
 :envvar:`KITTY_WAYLAND_DETECT_MODIFIERS` is set in the environment. Without it
 those two never appear on key events at all, so remapping to or from them has
 nothing to act on there.
@@ -4105,7 +4105,7 @@ nothing to act on there.
 This is useful for keyboard layouts that move Control somewhere more comfortable
 — for example placing a Hyper key on Caps Lock to use for readline and TUI
 editing, while leaving the physical Control key free for GUI-style shortcuts.
-Use :code:`kitty --debug-input` to see the remapping applied to each event.
+Use :code:`mist --debug-input` to see the remapping applied to each event.
 """,
 )
 
@@ -4169,7 +4169,7 @@ Like :opt:`action_alias` above, but specifically for kittens. Generally, prefer
 to use :opt:`action_alias`. This option is a legacy version, present for
 backwards compatibility. It causes all invocations of the aliased kitten to be
 substituted. So the example above will cause all invocations of the hints kitten
-to have the :option:`--hints-offset=0 <kitty +kitten hints --hints-offset>`
+to have the :option:`--hints-offset=0 <mist +kitten hints --hints-offset>`
 option applied.
 """,
 )
@@ -4226,7 +4226,7 @@ argument to the program. For example::
 
     map kitty_mod+o pass_selection_to_program firefox
 
-You can pass the current selection to a terminal program running in a new kitty
+You can pass the current selection to a terminal program running in a new mist
 window, by using the :code:`@selection` placeholder::
 
     map kitty_mod+y new_window less @selection
@@ -4476,7 +4476,7 @@ agr(
     'shortcuts.fonts',
     'Font sizes',
     """
-You can change the font size for all top-level kitty OS windows at a time or
+You can change the font size for all top-level mist OS windows at a time or
 only the current one.
 """,
 )
@@ -4706,11 +4706,11 @@ map(
 )
 
 map(
-    'Open the kitty command shell',
+    'Open the mist command shell',
     'kitty_shell kitty_mod+escape kitty_shell window',
     long_text="""
-Open the kitty shell in a new :code:`window` / :code:`tab` / :code:`overlay` /
-:code:`os_window` to control kitty using commands.
+Open the mist shell in a new :code:`window` / :code:`tab` / :code:`overlay` /
+:code:`os_window` to control mist using commands.
 """,
 )
 
@@ -4755,7 +4755,7 @@ You can create shortcuts to clear/reset the terminal. For example::
     # Erase the last command and its output (needs shell integration to work)
     map f1 clear_terminal last_command active
 
-If you want to operate on all kitty windows instead of just the current one, use
+If you want to operate on all mist windows instead of just the current one, use
 :italic:`all` instead of :italic:`active`.
 
 Some useful functions that can be defined in the shell rc files to perform various kinds of
@@ -4789,7 +4789,7 @@ the screen, instead of just clearing the screen. For ZSH, in :file:`~/.zshrc`, a
     zle -N ctrl_l
     bindkey '^l' ctrl_l
 
-Alternatively, you can just add :code:`map ctrl+l clear_terminal to_cursor_scroll active` to :file:`kitty.conf` which
+Alternatively, you can just add :code:`map ctrl+l clear_terminal to_cursor_scroll active` to :file:`mist.conf` which
 works with no changes to the shell rc files, but only clears up to the prompt, it does not clear any text at the prompt itself.
 """,
 )
@@ -4826,34 +4826,34 @@ map(
 
 
 map(
-    'Reload kitty.conf',
+    'Reload mist.conf',
     'reload_config_file kitty_mod+f5 load_config_file',
     long_text="""
-Reload :file:`kitty.conf`, applying any changes since the last time it was
+Reload :file:`mist.conf`, applying any changes since the last time it was
 loaded. Note that a handful of options cannot be dynamically changed and
-require a full restart of kitty. Particularly, when changing shortcuts for
+require a full restart of mist. Particularly, when changing shortcuts for
 actions located on the macOS global menu bar, a full restart is needed. You can
 also map a keybinding to load a different config file, for example::
 
-    map f5 load_config_file /path/to/alternative/kitty.conf
+    map f5 load_config_file /path/to/alternative/mist.conf
 
-Note that all options from the original :file:`kitty.conf` are discarded, in
+Note that all options from the original :file:`mist.conf` are discarded, in
 other words the new configuration *replace* the old ones.
 """,
 )
 
-map('Reload kitty.conf', 'reload_config_file ctrl+cmd+, load_config_file', only='macos')
+map('Reload mist.conf', 'reload_config_file ctrl+cmd+, load_config_file', only='macos')
 
 map(
-    'Debug kitty configuration',
+    'Debug mist configuration',
     'debug_config kitty_mod+f6 debug_config',
     long_text="""
-Show details about exactly what configuration kitty is running with and its host
+Show details about exactly what configuration mist is running with and its host
 environment. Useful for debugging issues.
 """,
 )
 
-map('Debug kitty configuration', 'debug_config opt+cmd+, debug_config', only='macos')
+map('Debug mist configuration', 'debug_config opt+cmd+, debug_config', only='macos')
 
 
 map(
@@ -4861,7 +4861,7 @@ map(
     'send_text ctrl+shift+alt+h send_text all Hello World',
     add_to_default=False,
     long_text="""
-You can tell kitty to send arbitrary (UTF-8) encoded text to the client program
+You can tell mist to send arbitrary (UTF-8) encoded text to the client program
 when pressing specified shortcut keys. For example::
 
     map ctrl+alt+a send_text all Special text
@@ -4875,9 +4875,9 @@ codes you want to emulate.
 
 The first argument to :code:`send_text` is the keyboard modes in which to
 activate the shortcut. The possible values are :code:`normal`,
-:code:`application`, :code:`kitty` or a comma separated combination of them.
+:code:`application`, :code:`mist` or a comma separated combination of them.
 The modes :code:`normal` and :code:`application` refer to the DECCKM
-cursor key mode for terminals, and :code:`kitty` refers to the kitty extended
+cursor key mode for terminals, and :code:`mist` refers to the mist extended
 keyboard protocol. The special value :code:`all` means all of them.
 
 Some more examples::
@@ -4891,13 +4891,13 @@ Some more examples::
 )
 
 map(
-    'Open kitty Website',
+    'Open mist Website',
     f'open_kitty_website shift+cmd+/ open_url {website_url()}',
     only='macos',
 )
 
 map(
-    'Hide macOS kitty application',
+    'Hide macOS mist application',
     'hide_macos_app cmd+h hide_macos_app',
     only='macos',
 )
@@ -4915,7 +4915,7 @@ map(
 )
 
 map(
-    'Quit kitty',
+    'Quit mist',
     'quit cmd+q quit',
     only='macos',
 )

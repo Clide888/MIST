@@ -29,4 +29,4 @@ On older versions of kitty, run kitty --debug-config instead
 ```
 
 **Additional context**
-Try to reproduce the problem with `kitty --config NONE` if you cannot then post a minimal kitty.conf that reproduces the problem. If the problem involves interaction with some other terminal program post a minimal config for that program to reproduce the problem as well.
+Try to reproduce the problem with `kitty --config NONE` if you cannot then post a minimal mist.conf that reproduces the problem. If the problem involves interaction with some other terminal program post a minimal config for that program to reproduce the problem as well.

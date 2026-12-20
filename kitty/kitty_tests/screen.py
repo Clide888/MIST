@@ -1487,7 +1487,7 @@ class TestScreen(BaseTest):
         # the generated colors are re-generated from the new configured colors
         opts.background, opts.foreground = Color(255, 255, 255), Color(0, 0, 0)
         q({'213': '?'}, {'213': ColorProfile(opts).as_color(213 << 8 | 1)})
-        # as_dict() uses the same names as kitty.conf
+        # as_dict() uses the same names as mist.conf
         patch_color_profiles({'cursor_text_color': 0x123456, 'cursor': 0xABCDEF}, None, (s.color_profile,), COLOR_LAYER_WINDOW)
         d = s.color_profile.as_dict()
         self.ae((d['cursor_text_color'], d['cursor']), (0x123456, 0xABCDEF))
@@ -1769,7 +1769,7 @@ class TestScreen(BaseTest):
             (Path(config_dir) / 'dark-theme.auto.conf').write_text('background #000000\n')
             boss.on_system_color_scheme_change('light', False)
             variants = b64encode(json.dumps({'dark': {'background': 0xFFFFFF}}).encode())
-            parse_bytes(ssh.screen, b'\x1b[#P\x1bP@kitty-color-scheme|' + variants + b'\x1b\\')
+            parse_bytes(ssh.screen, b'\x1b[#P\x1bP@mist-color-scheme|' + variants + b'\x1b\\')
             for w in boss.all_windows:
                 parse_bytes(w.screen, b'\x1b[?2031h\x1b[?996n')
                 self.ae(w.screen.callbacks.wtcbuf, b'\x1b[?997;2n')

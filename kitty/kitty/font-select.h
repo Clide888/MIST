@@ -8,7 +8,7 @@
 #pragma once
 
 // Selection of the text fonts (and the symbol_map fonts) from the font
-// specifications in kitty.conf. This is pure C code, it does not use Python,
+// specifications in mist.conf. This is pure C code, it does not use Python,
 // so that it can run in a thread while the rest of kitty starts up. The
 // platform specific parts (listing fonts, matching fonts, reading font tables
 // and converting the results to Python descriptors) are implemented by the

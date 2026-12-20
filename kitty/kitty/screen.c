@@ -11876,7 +11876,7 @@ test_ch_and_idx(PyObject *self UNUSED, PyObject *val) {
     return Py_BuildValue("kkk", is_idx, idx, ca);
 }
 
-// Aera: called from Python when the foreground process of this session enters
+// Mist: called from Python when the foreground process of this session enters
 // or leaves the excluded_processes option. Detection lives entirely on the
 // Python side (see window.py); the renderer only reads the flag.
 static PyObject *

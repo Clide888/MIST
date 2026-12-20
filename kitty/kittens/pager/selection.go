@@ -46,7 +46,7 @@ func (self *app) selection_bounds(line, row, max_x int) (start, end int) {
 	return self.selection.LineBounds(sel_line{line, row, max_x})
 }
 
-// Whether copy_on_select in kitty.conf is set to copy text that is selected to the clipboard
+// Whether copy_on_select in mist.conf is set to copy text that is selected to the clipboard
 func is_copy_on_select_to_clipboard(val string) bool {
 	switch strings.ToLower(strings.TrimSpace(val)) {
 	// the boolean values are for backwards compatibility, as in kitty
@@ -106,7 +106,7 @@ func (self *app) select_cells(a, b TextPos) {
 }
 
 // Start selecting at the mouse, or select the word or line there, or move
-// the end of the selection there, see mouse_selection in kitty.conf
+// the end of the selection there, see mouse_selection in mist.conf
 func (self *app) mouse_selection(how string, ev *loop.MouseEvent) error {
 	self.hints = nil
 	y := ev.Cell.Y
@@ -191,7 +191,7 @@ func (self *app) selection_text() string {
 
 // Copy the text that was just selected with the mouse, as kitty does: to
 // the primary selection, and also to the clipboard if copy_on_select in
-// kitty.conf is set to, see copy_on_select_to_clipboard
+// mist.conf is set to, see copy_on_select_to_clipboard
 func (self *app) copy_on_select() error {
 	if text := self.selection_text(); text != "" {
 		self.lp.CopyTextToPrimarySelection(text)

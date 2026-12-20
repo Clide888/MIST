@@ -5,7 +5,7 @@
  * Distributed under terms of the GPL3 license.
  */
 
-// Selection of fonts from the font specifications in kitty.conf, in pure C so
+// Selection of fonts from the font specifications in mist.conf, in pure C so
 // that it can run in a thread during startup. See font-select.h. The
 // algorithm is a port of the previous Python implementation, kept as close
 // to it as possible, so that the selected fonts do not change.

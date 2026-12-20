@@ -49,7 +49,7 @@ func edit_loop(data_to_send string, kill_if_signaled bool, on_data OnDataCallbac
 			if update_type == "" {
 				update_type = line
 			} else {
-				if line == "KITTY_DATA_END" {
+				if line == "MIST_DATA_END" {
 					lp.QueueWriteString(update_type + "\r\n")
 					if update_type == "DONE" {
 						// Parse the editor exit code from the data payload.
@@ -82,7 +82,7 @@ func edit_loop(data_to_send string, kill_if_signaled bool, on_data OnDataCallbac
 				}
 			}
 		} else {
-			if line == "KITTY_DATA_START" {
+			if line == "MIST_DATA_START" {
 				started = true
 				update_type = ""
 			}
@@ -121,13 +121,13 @@ func edit_loop(data_to_send string, kill_if_signaled bool, on_data OnDataCallbac
 			if limit <= pos {
 				break
 			}
-			lp.QueueWriteString("\x1bP@kitty-edit|" + strconv.Itoa(chunk_num) + ":")
+			lp.QueueWriteString("\x1bP@mist-edit|" + strconv.Itoa(chunk_num) + ":")
 			lp.QueueWriteString(data_to_send[pos:limit])
 			lp.QueueWriteString("\x1b\\")
 			chunk_num++
 			pos = limit
 		}
-		lp.QueueWriteString("\x1bP@kitty-edit|\x1b\\")
+		lp.QueueWriteString("\x1bP@mist-edit|\x1b\\")
 		return "", nil
 	}
 
@@ -142,7 +142,7 @@ func edit_loop(data_to_send string, kill_if_signaled bool, on_data OnDataCallbac
 		return nil
 	}
 
-	const abort_msg = "\x1bP@kitty-edit|0:abort_signaled=interrupt\x1b\\\x1bP@kitty-edit|\x1b\\"
+	const abort_msg = "\x1bP@mist-edit|0:abort_signaled=interrupt\x1b\\\x1bP@mist-edit|\x1b\\"
 
 	lp.OnKeyEvent = func(event *loop.KeyEvent) error {
 		if event.MatchesPressOrRepeat("ctrl+c") || event.MatchesPressOrRepeat("esc") {
@@ -248,8 +248,8 @@ func EntryPoint(parent *cli.Command) *cli.Command {
 	sc := parent.AddSubCommand(&cli.Command{
 		Name:             "edit-in-kitty",
 		Usage:            "[options] [+lnum] file-to-edit",
-		ShortDescription: "Edit a file in a kitty overlay window",
-		HelpText: "Edit the specified file in a kitty overlay window. Works over SSH as well.\n\n" +
+		ShortDescription: "Edit a file in a mist overlay window",
+		HelpText: "Edit the specified file in a mist overlay window. Works over SSH as well.\n\n" +
 			"For usage instructions see: https://sw.kovidgoyal.net/kitty/shell-integration/#edit-file",
 		Run: func(cmd *cli.Command, args []string) (ret int, err error) {
 			if len(args) == 0 {

@@ -68,26 +68,26 @@ func Abspath(path string) string {
 }
 
 var KittyExe = sync.OnceValue(func() string {
-	if kitty_pid := os.Getenv("KITTY_PID"); kitty_pid != "" {
+	if kitty_pid := os.Getenv("MIST_PID"); kitty_pid != "" {
 		if kp, err := strconv.ParseInt(kitty_pid, 10, 32); err == nil {
 			if p, err := process.NewProcess(int32(kp)); err == nil {
-				if exe, err := p.Exe(); err == nil && filepath.IsAbs(exe) && filepath.Base(exe) == "kitty" {
+				if exe, err := p.Exe(); err == nil && filepath.IsAbs(exe) && filepath.Base(exe) == "mist" {
 					return exe
 				}
 			}
 		}
 	}
 	if exe, err := os.Executable(); err == nil {
-		ans := filepath.Join(filepath.Dir(exe), "kitty")
+		ans := filepath.Join(filepath.Dir(exe), "mist")
 		if s, err := os.Stat(ans); err == nil && !s.IsDir() {
 			return ans
 		}
 	}
-	return os.Getenv("KITTY_PATH_TO_KITTY_EXE")
+	return os.Getenv("MIST_PATH_TO_KITTY_EXE")
 })
 
 func ConfigDirForName(name string) (config_dir string) {
-	if kcd := os.Getenv("KITTY_CONFIG_DIRECTORY"); kcd != "" {
+	if kcd := os.Getenv("MIST_CONFIG_DIRECTORY"); kcd != "" {
 		return Abspath(Expanduser(kcd))
 	}
 	var locations []string
@@ -131,12 +131,12 @@ func ConfigDirForName(name string) (config_dir string) {
 }
 
 var ConfigDir = sync.OnceValue(func() (config_dir string) {
-	return ConfigDirForName("kitty.conf")
+	return ConfigDirForName("mist.conf")
 })
 
 var CacheDir = sync.OnceValue(func() (cache_dir string) {
 	candidate := ""
-	if edir := os.Getenv("KITTY_CACHE_DIRECTORY"); edir != "" {
+	if edir := os.Getenv("MIST_CACHE_DIRECTORY"); edir != "" {
 		candidate = Abspath(Expanduser(edir))
 	} else if runtime.GOOS == "darwin" {
 		candidate = Expanduser("~/Library/Caches/kitty")
@@ -191,7 +191,7 @@ func macos_user_cache_dir() string {
 
 var RuntimeDir = sync.OnceValue(func() (runtime_dir string) {
 	var candidate string
-	if q := os.Getenv("KITTY_RUNTIME_DIRECTORY"); q != "" {
+	if q := os.Getenv("MIST_RUNTIME_DIRECTORY"); q != "" {
 		candidate = q
 	} else if runtime.GOOS == "darwin" {
 		candidate = macos_user_cache_dir()

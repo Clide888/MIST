@@ -408,7 +408,7 @@ func (self *Loop) DebugPrintln(args ...any) {
 		msg := fmt.Sprintln(args...)
 		for i := 0; i < len(msg); i += limit {
 			end := min(i+limit, len(msg))
-			self.QueueWriteString("\x1bP@kitty-print|")
+			self.QueueWriteString("\x1bP@mist-print|")
 			self.QueueWriteString(base64.StdEncoding.EncodeToString([]byte(msg[i:end])))
 			self.QueueWriteString("\x1b\\")
 		}
@@ -579,7 +579,7 @@ func (self *Loop) ClearScreenButNotGraphics() {
 }
 
 func (self *Loop) SendOverlayReady() {
-	self.QueueWriteString("\x1bP@kitty-overlay-ready|\x1b\\")
+	self.QueueWriteString("\x1bP@mist-overlay-ready|\x1b\\")
 }
 
 func (self *Loop) Quit(exit_code int) {
