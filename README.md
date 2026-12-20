@@ -53,7 +53,8 @@ C library and conflict with `kitty` (both ship a `kitten` binary).
 
 Packages ship the man pages and HTML docs, so the first packaging run needs
 the docs built once (they are built with the bundled sphinx, not the system
-one):
+one; on a fresh tree `deps --for-docs` downloads the build-dependencies
+bundle first if it is missing):
 
 ```sh
 ./dev.sh deps --for-docs    # install sphinx into the bundled python

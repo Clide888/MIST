@@ -226,6 +226,13 @@ func chdir_to_base() {
 }
 
 func dependencies_for_docs() {
+	// Bootstrap the full dependency bundle first when this tree has not been
+	// built yet (a fresh clone/zip has no dependencies/ folder and no bundled
+	// python) — otherwise downloading get-pip.py and running the bundled
+	// python both fail.
+	if _, err := os.Stat(filepath.Join(root_dir(), "bin", "python")); err != nil {
+		dependencies(nil)
+	}
 	fmt.Println("Downloading get-pip.py")
 	rq, err := http.Get("https://bootstrap.pypa.io/get-pip.py")
 	if err != nil {

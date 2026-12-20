@@ -32,7 +32,8 @@ tool requirements — `dpkg-deb`, `rpmbuild` or `makepkg`):
 First time only: build the packaged docs with `./dev.sh deps --for-docs`
 and `./dev.sh docs` (they must come from the bundled sphinx — the system
 `sphinx-build` inherits `PYTHONHOME` pointing at the bundled python and
-fails to start when the versions differ).
+fails to start when the versions differ). On a fresh tree `deps --for-docs`
+downloads the build-dependencies bundle first if it is not present yet.
 
 Create your config:
 
