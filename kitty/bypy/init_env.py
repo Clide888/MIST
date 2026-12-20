@@ -66,7 +66,7 @@ def build_frozen_launcher(extra_include_dirs):
         print('Building of frozen kitty launcher failed', file=sys.stderr)
         os.chdir(KITTY_DIR)
         run_shell()
-        raise SystemExit('Building of kitty launcher failed')
+        raise SystemExit('Building of mist launcher failed')
     return build_frozen_launcher.writeable_src_dir
 
 
@@ -110,7 +110,7 @@ def build_c_extensions(ext_dir, args):
         shutil.rmtree(os.path.join(writeable_src_dir, 'shaders'))
 
     with suppress(FileNotFoundError):
-        os.unlink(os.path.join(writeable_src_dir, 'kitty', 'launcher', 'kitty'))
+        os.unlink(os.path.join(writeable_src_dir, 'kitty', 'launcher', 'mist'))
 
     cmd = SETUP_CMD + ['macos-freeze' if ismacos else 'linux-freeze']
     if args.dont_strip:

@@ -361,7 +361,7 @@ func dependencies(args []string) {
 		exit(err)
 	}
 
-	fmt.Println(`Dependencies downloaded. Now build kitty with: ./dev.sh build`)
+	fmt.Println(`Dependencies downloaded. Now build mist with: ./dev.sh build`)
 }
 
 // }}}

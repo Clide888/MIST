@@ -227,7 +227,7 @@ def tmux_cleanup(d: str) -> None:
 
 
 def kitty_exe() -> str:
-    q = os.path.join(BASE, 'kitty', 'launcher', 'kitty')
+    q = os.path.join(BASE, 'kitty', 'launcher', 'mist')
     return q if os.access(q, os.X_OK) else 'kitty'
 
 

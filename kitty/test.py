@@ -1,4 +1,4 @@
-#!./kitty/launcher/kitty +launch
+#!./kitty/launcher/mist +launch
 # License: GPL v3 Copyright: 2016, Kovid Goyal <kovid at kovidgoyal.net>
 
 import importlib

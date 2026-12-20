@@ -1943,7 +1943,7 @@ def build_launcher(args: Options, launcher_dir: str = '.', bundle_type: str = 's
         args.compilation_database.add_command(
             f'Compiling {emphasis(src)} ...', cmd, partial(newer, obj, src, *dependecies_for(src, obj, headers)), key=key, keyfile=src
         )
-    dest = kitty_exe = os.path.join(launcher_dir, 'kitty')
+    dest = kitty_exe = os.path.join(launcher_dir, appname)
     link_targets.append(os.path.abspath(dest))
     desc = f'Linking {emphasis("launcher")} ...'
     cmd = env.cc + ldflags + objects + libs + pylib + ['-o', dest]
@@ -2019,8 +2019,8 @@ def compile_python(base_path: str) -> None:
 def create_linux_bundle_gunk(ddir: str, args: Options) -> None:
     libdir_name = args.libdir_name
     base = Path(ddir)
-    in_src_launcher = base / (f'{libdir_name}/kitty/kitty/launcher/kitty')
-    launcher = base / 'bin/kitty'
+    in_src_launcher = base / (f'{libdir_name}/kitty/kitty/launcher/{appname}')
+    launcher = base / f'bin/{appname}'
     skip_docs = False
     if not os.path.exists('docs/_build/html'):
         kitten_exe = os.path.join(os.path.dirname(str(launcher)), 'kitten')
@@ -2129,18 +2129,18 @@ def create_linux_bundle_gunk(ddir: str, args: Options) -> None:
         lines = [f'{key}={untranslated}'] + [f'{key}[{lang}]={t[idx]}' for lang, t in desktop_translations.items()]
         return '\n'.join(lines)
 
-    with open(os.path.join(deskdir, 'kitty.desktop'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(deskdir, 'mist.desktop'), 'w', encoding='utf-8') as f:
         f.write(
             f"""\
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=kitty
+Name=mist
 {localized('GenericName', 'Terminal emulator', 0)}
 {localized('Comment', 'Fast, feature-rich, GPU based terminal', 1)}
-TryExec=kitty
+TryExec=mist
 StartupNotify=true
-Exec=kitty
+Exec=mist
 Icon=kitty
 Categories=System;TerminalEmulator;
 X-TerminalArgExec=--
@@ -2150,22 +2150,22 @@ X-TerminalArgDir=--working-directory
 X-TerminalArgHold=--hold
 """
         )
-    with open(os.path.join(deskdir, 'kitty-open.desktop'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(deskdir, 'mist-open.desktop'), 'w', encoding='utf-8') as f:
         f.write(
             f"""\
 [Desktop Entry]
 Version=1.0
 Type=Application
-{localized('Name', 'kitty URL Launcher', 2)}
+{localized('Name', 'mist URL Launcher', 2)}
 {localized('GenericName', 'Terminal emulator', 0)}
-{localized('Comment', 'Open URLs with kitty', 3)}
+{localized('Comment', 'Open URLs with mist', 3)}
 StartupNotify=true
-TryExec=kitty
-Exec=kitty +open %U
+TryExec=mist
+Exec=mist +open %U
 Icon=kitty
 Categories=System;TerminalEmulator;
 NoDisplay=true
-MimeType=image/*;application/x-sh;application/x-shellscript;inode/directory;text/*;x-scheme-handler/kitty;x-scheme-handler/ssh;
+MimeType=image/*;application/x-sh;application/x-shellscript;inode/directory;text/*;x-scheme-handler/mist;x-scheme-handler/ssh;
 """
         )
 
@@ -2407,7 +2407,7 @@ def create_quick_access_bundle(kapp: str, quake_desc: str = 'Quick access to kit
         f.write(macos_info_plist(quake_desc))
     for exe in os.listdir(base_exe_dir):
         os.symlink(f'../../../MacOS/{exe}', os.path.join(bin_dir, exe))
-    base_exe = os.path.join(base_exe_dir, 'kitty')
+    base_exe = os.path.join(base_exe_dir, appname)
     if os.path.exists(base_exe):  # during freeze launcher is built after bundle is created
         shutil.copy2(base_exe, os.path.join(bin_dir, quake_name))
     for x in ('Frameworks', 'Resources'):
@@ -2425,7 +2425,7 @@ def create_minimal_macos_bundle(args: Options, launcher_dir: str, relocate: bool
     with open(os.path.join(kapp, 'Contents/Info.plist'), 'wb') as f:
         f.write(macos_info_plist())
     if relocate:
-        shutil.copy2(os.path.join(launcher_dir, 'kitty'), bin_dir)
+        shutil.copy2(os.path.join(launcher_dir, appname), bin_dir)
         shutil.copy2(os.path.join(launcher_dir, 'kitten'), bin_dir)
         shutil.copy2(os.path.join(launcher_dir, 'kitty-slangc'), bin_dir)
     else:
@@ -2451,7 +2451,7 @@ def create_macos_bundle_gunk(dest: str, for_freeze: bool, args: Options) -> str:
     os.rename(ddir / 'lib', ddir / 'Contents/Frameworks')
     os.rename(ddir / 'Contents/Frameworks/kitty', ddir / 'Contents/Resources/kitty')
     kitty_exe = ddir / 'Contents/MacOS/kitty'
-    in_src_launcher = ddir / 'Contents/Resources/kitty/kitty/launcher/kitty'
+    in_src_launcher = ddir / f'Contents/Resources/kitty/kitty/launcher/{appname}'
     if os.path.exists(in_src_launcher):
         os.remove(in_src_launcher)
     os.makedirs(os.path.dirname(in_src_launcher), exist_ok=True)
@@ -2554,7 +2554,7 @@ def package(args: Options, bundle_type: str, do_build_all: bool = True) -> None:
 
 
 def clean_launcher_dir(launcher_dir: str) -> None:
-    for x in glob.glob(os.path.join(launcher_dir, 'kitt*')):
+    for x in glob.glob(os.path.join(launcher_dir, 'kitt*')) + glob.glob(os.path.join(launcher_dir, 'mist*')):
         if os.path.isdir(x):
             shutil.rmtree(x)
         else:
@@ -2839,7 +2839,7 @@ def do_build(args: Options) -> None:
     launcher_dir = 'kitty/launcher'
 
     if args.action == 'test':
-        texe = os.path.abspath(os.path.join(launcher_dir, 'kitty'))
+        texe = os.path.abspath(os.path.join(launcher_dir, appname))
         os.execl(texe, texe, '+launch', 'test.py')
     if args.action == 'clean':
         clean(for_cross_compile=args.clean_for_cross_compile)

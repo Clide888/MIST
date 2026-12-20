@@ -1,4 +1,4 @@
-#!./kitty/launcher/kitty +launch
+#!./kitty/launcher/mist +launch
 # License: GPLv3 Copyright: 2022, Kovid Goyal <kovid at kovidgoyal.net>
 
 import argparse
