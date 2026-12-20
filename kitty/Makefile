@@ -81,7 +81,7 @@ cross-compile:
 PREFIX ?= /usr/local
 DESTDIR ?=
 
-.PHONY: build stage install
+.PHONY: build stage install check-runtime-deps
 
 build:
 	./dev.sh build
@@ -89,7 +89,29 @@ build:
 stage:
 	./dev.sh stage dist/stage
 
-install:
+# Verify the staged app's runtime libraries (what it needs to RUN, as
+# opposed to the build toolchain) before installing.
+check-runtime-deps:
+	@if [ ! -d dist/stage ]; then \
+		echo "Error: dist/stage does not exist — run 'make stage' first."; \
+		exit 1; \
+	fi
+	@if command -v ldd >/dev/null 2>&1; then \
+		missing=$$( (ldd dist/stage/bin/mist 2>/dev/null; \
+			find dist/stage -name 'fast_data_types*.so' -exec ldd {} \; 2>/dev/null) \
+			| grep 'not found' | sort -u || true); \
+		if [ -n "$$missing" ]; then \
+			echo "Error: missing runtime libraries for the installed app:"; \
+			echo "$$missing"; \
+			echo "Install them with your package manager — see 'Runtime dependencies' in README.md."; \
+			exit 1; \
+		fi; \
+		echo "Runtime library check passed."; \
+	else \
+		echo "ldd not found — skipping the runtime library check."; \
+	fi
+
+install: check-runtime-deps
 	@if [ ! -d dist/stage ]; then \
 		echo "Error: dist/stage does not exist — run 'make stage' first, then 'sudo make install'."; \
 		exit 1; \

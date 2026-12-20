@@ -32,6 +32,11 @@ on an unbuilt tree, downloads the dependency bundle first — the manual
 equivalents (`./dev.sh build`, `./dev.sh deps --for-docs`,
 `./dev.sh docs`) still work standalone.
 
+Runtime libraries (Python 3.14, X11/Wayland, OpenGL, fonts, D-Bus) are
+verified with `ldd` at install time — `make check-runtime-deps` runs the
+same check alone; per-distro install commands are in README “Install →
+Runtime dependencies”.
+
 Create your config:
 
 ```sh

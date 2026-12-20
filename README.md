@@ -55,11 +55,50 @@ its python version differs): if needed it downloads the build-dependencies
 bundle, installs sphinx into the bundled python and builds the C extension
 (`docs/conf.py` imports it) — the manual equivalents being `./dev.sh build`,
 `./dev.sh deps --for-docs` and `./dev.sh docs`, which still work
-standalone. The installed launcher links against libpython 3.14 (matching
-the bundled python), which a normal system python (e.g. Fedora's) provides.
+standalone.
 
 `make build` is a plain development build (= `./dev.sh build`, launcher at
 `kitty/launcher/mist`).
+
+### Runtime dependencies
+
+The installed binaries need more than glibc at run time (these are the
+libraries the app *runs* on, separate from the build toolchain):
+
+- **Python 3.14** — the launcher links `libpython3.14.so.1.0` and runs on
+  the system stdlib, so the system must provide Python 3.14 (Fedora 46
+  does; other distros may not ship that version yet)
+- **X11**: libX11, libXrandr, libXinerama, libXcursor, libX11-xcb,
+  libxkbcommon, libxkbcommon-x11
+- **Wayland**: libwayland-client, libwayland-cursor, libwayland-egl
+- **OpenGL**: libGL / libEGL (Mesa)
+- **Fonts**: fontconfig, freetype, harfbuzz
+- **D-Bus**: libdbus-1
+
+On any graphical desktop most of this is already installed — the Python
+version is the one that usually isn't. Convenience installs:
+
+```sh
+# Fedora
+sudo dnf install python3-libs libX11 libXrandr libXinerama libXcursor \
+  libX11-xcb libxkbcommon libxkbcommon-x11 wayland mesa-libGL mesa-libEGL \
+  fontconfig freetype harfbuzz dbus-libs
+
+# Debian/Ubuntu (your release must ship the python3.14 packages)
+sudo apt install libpython3.14 libx11-6 libxrandr2 libxinerama1 \
+  libxcursor1 libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 \
+  libwayland-client0 libwayland-cursor0 libwayland-egl1 libgl1 \
+  libfontconfig1 libfreetype6 libharfbuzz0b libdbus-1-3
+
+# Arch
+sudo pacman -S python libx11 libxrandr libxinerama libxcursor libx11-xcb \
+  libxkbcommon libxkbcommon-x11 wayland mesa fontconfig freetype harfbuzz dbus
+```
+
+`sudo make install` verifies the actual binaries with `ldd` before copying
+(standalone: `make check-runtime-deps`) and refuses to install if a
+required library is missing, so a package name that drifted for your
+distro version still gets caught.
 
 ## Configuration
 
