@@ -1940,7 +1940,7 @@ draw_bar(const UIRenderData *ui, const WindowBarData *bar, Viewport border_rect,
     restore_viewport();
     free_texture(&data.texture_id);
     // finally draw border with transparent bg
-    draw_rounded_rect(border_rect, drawn_thickness, ui->cell_width * ui->scale, fg, bg, 0.f, 0, 0.f);
+    draw_rounded_rect(border_rect, drawn_thickness, (unsigned)lroundf((float)ui->cell_width * ui->scale), fg, bg, 0.f, 0, 0.f);
 }
 
 static unsigned
