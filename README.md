@@ -1,7 +1,7 @@
 # Mist — My Incredibly shitty terminal
 
-A streamlined, polished fork of the [kitty terminal emulator](https://github.com/kovidgoyal/kitty)
-(base version 0.51.1), focused on minimalism, fluid adaptive rendering and
+A Shitty fork of the [kitty terminal emulator](https://github.com/kovidgoyal/kitty)
+(base version 0.51.1), focused on minimal terminal features, fluid adaptive rendering and
 subtle motion design.
 
 ## Highlights
