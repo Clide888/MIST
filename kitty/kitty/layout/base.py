@@ -259,6 +259,43 @@ def region(left: int, top: int, width: int, height: int) -> Region:
     return Region((left, top, left + width - 1, top + height - 1, width, height))
 
 
+def _adaptive_scale(physical_width: int, opts: Options) -> float:
+    """Pure width→scale mapping. Must stay exactly in sync with
+    adaptive_scale_target() in shaders.c: the width is the only input (never
+    the height), the result never exceeds maximum_scale unless that is
+    explicitly configured, and it is clamped to [minimum_scale,
+    maximum_scale]."""
+    if not opts.enabled or physical_width <= 0:
+        return 1.0
+    ref = max(1, opts.reference_width)
+    lo, hi = opts.minimum_scale, opts.maximum_scale
+    if lo > hi:
+        lo, hi = hi, lo
+    return min(max(physical_width / ref, lo), hi)
+
+
+def adaptive_scale_factor(physical_width: int) -> float:
+    """The width-adaptive scale target for a window of `physical_width`
+    physical pixels, using the currently active options."""
+    return _adaptive_scale(physical_width, get_options())
+
+
+def logical_viewport_for_window(os_window_id: int) -> tuple[Region, Region, int, int, int, int]:
+    """viewport_for_window() with the two regions and the viewport size
+    expressed in the logical space (physical pixels divided by the adaptive
+    scale target), which is the space all window geometry, blank rects and
+    mouse coordinates live in. The base cell size is returned unchanged."""
+    full_area, tab_bar, vw, vh, cell_width, cell_height = viewport_for_window(os_window_id)
+    s = adaptive_scale_factor(vw)
+    if s == 1.0:
+        return full_area, tab_bar, vw, vh, cell_width, cell_height
+
+    def conv(r: Region) -> Region:
+        return region(round(r.left / s), round(r.top / s), round(r.width / s), round(r.height / s))
+
+    return conv(full_area), conv(tab_bar), round(vw / s), round(vh / s), cell_width, cell_height
+
+
 def outer_region_of(geom: WindowGeometry) -> Region:
     "The region occupied by a window including its decorations"
     s = geom.spaces
@@ -743,7 +780,10 @@ class Layout:
                 window.set_visible_in_layout(False)
 
     def _set_dimensions(self, all_windows: WindowList) -> None:
-        full_area, tab_bar, vw, vh, lgd.cell_width, lgd.cell_height = viewport_for_window(self.os_window_id)
+        # Work in the logical space so the grid (and PTY size) follows the
+        # logical window — physical width divided by the adaptive scale
+        # target — and the render layer applies the scale visually.
+        full_area, tab_bar, vw, vh, lgd.cell_width, lgd.cell_height = logical_viewport_for_window(self.os_window_id)
         opts = get_options()
         self.collapsed_margin_rects = []
         if opts.collapse_window_margins and (w := next(iter(all_windows), None)) is not None:

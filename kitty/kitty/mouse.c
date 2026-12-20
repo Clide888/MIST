@@ -607,9 +607,15 @@ get_scrollbar_hit_type(const Window *w, double mouse_x, double mouse_y) {
 
     OSWindow *os_window = global_state.callback_os_window;
     if (!os_window) return SCROLLBAR_HIT_TRACK;
-    double mouse_window_fraction = mouse_y / os_window->viewport_height;
+    // The thumb fractions are stored relative to the physical window (that is
+    // how draw_scrollbar computes them); map the logical mouse position into
+    // physical pixels before taking the fraction. Identity when unscaled.
+    double mx = mouse_x, my = mouse_y;
+    visual_scale_map_point(os_window, &mx, &my);
+    double mouse_window_fraction = my / os_window->viewport_height;
     unsigned cell_width = w->render_data.screen->cell_size.width;
-    double hitbox_expansion_fraction = (double)(OPT(scrollbar_hitbox_expansion) * cell_width) / os_window->viewport_height;
+    double hitbox_expansion_fraction =
+        (double)(OPT(scrollbar_hitbox_expansion) * cell_width) * current_visual_scale(os_window) / os_window->viewport_height;
 
     if (mouse_window_fraction >= (w->scrollbar.thumb_top - hitbox_expansion_fraction) &&
         mouse_window_fraction <= (w->scrollbar.thumb_bottom + hitbox_expansion_fraction)) {
@@ -635,7 +641,11 @@ handle_scrollbar_track_click(Window *w, double mouse_y) {
     } else {
         OSWindow *os_window = global_state.callback_os_window;
         if (!os_window) return;
-        double mouse_window_fraction = mouse_y / os_window->viewport_height;
+        // thumb_top/bottom are physical-window fractions; map the logical
+        // mouse position into physical pixels first (identity when unscaled).
+        double mx = 0, my = mouse_y;
+        visual_scale_map_point(os_window, &mx, &my);
+        double mouse_window_fraction = my / os_window->viewport_height;
         bool click_above_thumb = mouse_window_fraction < w->scrollbar.thumb_top;
         screen_history_scroll(screen, SCROLL_PAGE, click_above_thumb);
     }

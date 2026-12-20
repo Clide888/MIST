@@ -9,6 +9,7 @@
 #include "keys.h"
 #include "screen.h"
 #include "glfw-wrapper.h"
+#include <math.h>
 #include <structmember.h>
 
 extern PyTypeObject Screen_Type;
@@ -159,10 +160,16 @@ prepare_ime_position_update_event(OSWindow *osw, Window *w, Screen *screen, GLFW
         top += screen->cursor->y * cell_height;
     }
     left += screen_ime_anchor_x(screen) * cell_width;
-    ev->cursor.left = left;
-    ev->cursor.top = top;
-    ev->cursor.width = cell_width;
-    ev->cursor.height = cell_height;
+    // The geometry is stored logically; the platform IME needs physical
+    // window coordinates, so map the anchor rect through the current visual
+    // scale (identity when nothing is scaled).
+    double l = left, t = top, r = left + cell_width, b = top + cell_height;
+    visual_scale_map_point(osw, &l, &t);
+    visual_scale_map_point(osw, &r, &b);
+    ev->cursor.left = (int)lround(l);
+    ev->cursor.top = (int)lround(t);
+    ev->cursor.width = MAX(1, (int)lround(r - l));
+    ev->cursor.height = MAX(1, (int)lround(b - t));
 }
 
 void

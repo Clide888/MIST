@@ -83,6 +83,15 @@ def unit_float(x: ConvertibleToNumbers) -> float:
     return max(0, min(float(x), 1))
 
 
+def scale_factor(x: ConvertibleToNumbers) -> float:
+    # Adaptive scaling factors: deliberately allowed above 1.0 so wide windows
+    # can be explicitly upscaled, see the adaptive_scaling options.
+    v = float(x)
+    if not 0.1 <= v <= 4.0:
+        raise ValueError(f'Scale factors must be between 0.1 and 4.0, not: {x}')
+    return v
+
+
 def signed_unit_float(x: ConvertibleToNumbers) -> float:
     return max(-1, min(float(x), 1))
 
@@ -303,6 +312,11 @@ def parse_line(
 ) -> None:
     line = line.strip()
     if not line or line.startswith('#'):
+        return
+    if line.startswith('[') and line.endswith(']') and len(line) > 2:
+        # Section headers mirror the documentation sections (the format itself
+        # is flat key/value); accept them as no-ops so config files can be
+        # organized as documented, e.g. [adaptive_scaling].
         return
     m = key_pat.match(line)
     if m is None:

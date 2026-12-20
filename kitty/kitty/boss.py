@@ -155,13 +155,12 @@ from .fast_data_types import (
     toggle_maximized,
     toggle_os_window_visibility,
     toggle_secure_input,
-    viewport_for_window,
     wrapped_kitten_names,
 )
 from .key_encoding import get_name_to_functional_number_map
 from .keys import Mappings
 from .launch_wrapper import user_launch_request
-from .layout.base import set_layout_options
+from .layout.base import logical_viewport_for_window, set_layout_options
 from .notifications import NotificationManager
 from .options.types import Options, choices_for_background_image_layout, nullable_colors
 from .options.utils import KeyboardMode, KeyDefinition, MapType, clamp_font_size
@@ -2409,7 +2408,7 @@ class Boss:
         dest_tab = tm.active_tab
         if dest_tab is None or dest_tab is tab or (window := self._sole_window_of_tab(tab)) is None:
             return None
-        central = viewport_for_window(tm.os_window_id)[0]
+        central = logical_viewport_for_window(tm.os_window_id)[0]
         if not (central.left <= x < central.right and central.top <= y < central.bottom):
             return None
         return window
@@ -2429,7 +2428,7 @@ class Boss:
                 # as a side effect of classifying the drop, which then re-classifies the
                 # same pointer position differently on the next drag move event.
                 self._update_drag_over(None if is_leave else tm)
-                tab_bar = viewport_for_window(os_window_id)[1]
+                tab_bar = logical_viewport_for_window(os_window_id)[1]
                 in_tab_bar = tab_bar.left <= x < tab_bar.right and tab_bar.top <= y < tab_bar.bottom
                 detach = not in_tab_bar or tab.os_window_id != tm.os_window_id or is_leave
                 change_drag_thumbnail(tab.os_window_id, 1 if detach else 0)
@@ -2470,7 +2469,7 @@ class Boss:
             self._reset_drop_previews()
             return
         if (tidb := drop.get(f'application/net.kovidgoyal.kitty-tab-{os.getpid()}')) and (tab := self.tab_for_id(int(tidb))):
-            tab_bar = viewport_for_window(os_window_id)[1]
+            tab_bar = logical_viewport_for_window(os_window_id)[1]
             in_tab_bar = tab_bar.left <= x < tab_bar.right and tab_bar.top <= y < tab_bar.bottom
             restore_tab_drag_focus_for = None
             if (merge_window := self._tab_merge_target(tab, tm, x, y)) is not None:
@@ -2484,7 +2483,7 @@ class Boss:
             set_tab_being_dragged()
             self._reset_drop_previews(restore_tab_drag_focus_for)
             return
-        central, tab_bar = viewport_for_window(os_window_id)[:2]
+        central, tab_bar = logical_viewport_for_window(os_window_id)[:2]
         if central.left <= x < central.right and central.top <= y < central.bottom:
             if tab := tm.active_tab:
                 # Window geometry is already relative to the OS window.

@@ -4,8 +4,8 @@
 import typing
 import collections.abc  # noqa: F401, RUF100
 from kitty.conf.utils import (
-    merge_dicts, positive_float, positive_int, python_string, signed_unit_float, to_bool, to_cmdline,
-    to_color, to_color_or_none, unit_float
+    merge_dicts, positive_float, positive_int, python_string, scale_factor, signed_unit_float, to_bool,
+    to_cmdline, to_color, to_color_or_none, unit_float
 )
 from kitty.options.utils import (
     action_alias, active_tab_title_template, allow_hyperlinks, background_images, bell_on_tab,
@@ -1014,6 +1014,9 @@ class Parser:
     def enable_audio_bell(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['enable_audio_bell'] = to_bool(val)
 
+    def enabled(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['enabled'] = to_bool(val)
+
     def enabled_layouts(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['enabled_layouts'] = to_layout_names(val)
 
@@ -1206,9 +1209,15 @@ class Parser:
     def mark3_foreground(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['mark3_foreground'] = to_color(val)
 
+    def maximum_scale(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['maximum_scale'] = scale_factor(val)
+
     def menu_map(self, val: str, ans: dict[str, typing.Any]) -> None:
         for k, v in menu_map(val, ans["menu_map"]):
             ans["menu_map"][k] = v
+
+    def minimum_scale(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['minimum_scale'] = scale_factor(val)
 
     def modify_font(self, val: str, ans: dict[str, typing.Any]) -> None:
         for k, v in modify_font(val):
@@ -1278,6 +1287,9 @@ class Parser:
         ans["progress_bar"] = val
 
     choices_for_progress_bar = frozenset(('left', 'right', 'top', 'bottom', 'hidden'))
+
+    def reference_width(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['reference_width'] = positive_int(val)
 
     def remap_modifiers(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['remap_modifiers'] = remap_modifiers(val)
@@ -1501,6 +1513,9 @@ class Parser:
 
     def touch_scroll_multiplier(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['touch_scroll_multiplier'] = float(val)
+
+    def transition_duration(self, val: str, ans: dict[str, typing.Any]) -> None:
+        ans['transition_duration'] = positive_int(val)
 
     def transparent_background_colors(self, val: str, ans: dict[str, typing.Any]) -> None:
         ans['transparent_background_colors'] = transparent_background_colors(val)

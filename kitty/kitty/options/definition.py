@@ -2290,6 +2290,88 @@ more tightly, larger values feel heavier and smoother. Only used when
 """,
 )
 
+agr(
+    'adaptive_scaling',
+    'Adaptive scaling',
+    """
+Width-driven proportional downscaling of the entire interface. When the
+window becomes narrower than the reference width, glyphs, cursor, padding,
+borders and every other visual element are uniformly scaled down so the
+existing layout keeps fitting, instead of the window merely clipping or
+reflowing the grid. Scale is driven by width only and never exceeds
+100 percent unless explicitly configured.
+""",
+)
+
+opt(
+    'enabled',
+    'yes',
+    option_type='to_bool',
+    ctype='bool',
+    long_text="""
+Enable width-driven adaptive scaling (see the section introduction above).
+When set to :code:`no` the interface always renders at its normal size and
+only the existing fluid resize behavior (see :opt:`fluid_resize`) applies.
+""",
+)
+
+opt(
+    'reference_width',
+    '1200',
+    option_type='positive_int',
+    ctype='int',
+    long_text="""
+The window width, in pixels, at which the interface renders at its normal
+100 percent scale. Narrower windows scale the interface down proportionally
+(``scale = min(1, window_width / reference_width)``, clamped between
+:code:`minimum_scale` and :code:`maximum_scale`); wider windows keep the
+normal scale unless :code:`maximum_scale` is raised above 1. Values of 0
+are ignored and treated as 1000.
+""",
+)
+
+opt(
+    'minimum_scale',
+    '0.65',
+    option_type='scale_factor',
+    ctype='float',
+    long_text="""
+The lower bound for the adaptive scale factor. Very narrow windows stop
+scaling down at this value and fall back to the usual grid reflow. Must be
+between 0.1 and 4.0; when it is greater than :code:`maximum_scale` the two
+values are swapped at use time.
+""",
+)
+
+opt(
+    'maximum_scale',
+    '1.0',
+    option_type='scale_factor',
+    ctype='float',
+    long_text="""
+The upper bound for the adaptive scale factor. The default of 1.0 means the
+interface is never scaled beyond its normal size; raise it above 1.0 to
+explicitly allow upscaling in wide windows. Must be between 0.1 and 4.0.
+""",
+)
+
+opt(
+    'transition_duration',
+    '150',
+    option_type='positive_int',
+    ctype='int',
+    long_text="""
+The time constant, in milliseconds, for smoothly transitioning the visual
+scale when the window width (and therefore the scale target) changes.
+Smaller values track the window size more tightly, larger values feel
+heavier. The transition is purely visual: the terminal grid and PTY are
+only resized when the logical grid actually changes, never per animation
+frame.
+""",
+)
+
+egr()  # }}}
+
 opt(
     'visual_window_select_characters',
     defval=string.digits[1:] + '0' + string.ascii_uppercase,

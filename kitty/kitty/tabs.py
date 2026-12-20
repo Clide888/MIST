@@ -2811,9 +2811,9 @@ class TabManager:  # {{{
                     tab.relayout()
 
     def _find_window_at(self, x: int, y: int) -> 'Window | None':
-        from .fast_data_types import viewport_for_window
+        from .layout.base import logical_viewport_for_window
 
-        central = viewport_for_window(self.os_window_id)[0]
+        central = logical_viewport_for_window(self.os_window_id)[0]
         if not (central.left <= x < central.right and central.top <= y < central.bottom):
             return None
         # Window geometry is already relative to the OS window.
@@ -2901,9 +2901,9 @@ class TabManager:  # {{{
             self._set_drag_target_window(0)
             self._set_window_drop_tab_target()
             return
-        from .fast_data_types import viewport_for_window
+        from .layout.base import logical_viewport_for_window
 
-        tab_bar = viewport_for_window(self.os_window_id)[1]
+        tab_bar = logical_viewport_for_window(self.os_window_id)[1]
         if tab_bar.left <= x < tab_bar.right and tab_bar.top <= y < tab_bar.bottom:
             self._set_drag_target_window(0)
             self._set_window_drop_tab_target(self.tab_bar.window_drop_target_at(x, y), window_id)
@@ -2977,7 +2977,7 @@ class TabManager:  # {{{
         self.set_active_tab(tab)
 
     def on_window_drop(self, x: int, y: int, window_id: int) -> None:
-        from .fast_data_types import viewport_for_window
+        from .layout.base import logical_viewport_for_window
 
         boss = get_boss()
         # A window is being dropped on this tab manager, so the tab bar must have been
@@ -2986,7 +2986,7 @@ class TabManager:  # {{{
         # run before the on_drop data transfer completes, clearing window_drag_over_me
         # and hiding the tab bar for the single-tab case before we get here.
         self.set_drag_over_me(True)
-        central, tab_bar = viewport_for_window(self.os_window_id)[:2]
+        central, tab_bar = logical_viewport_for_window(self.os_window_id)[:2]
         in_tab_bar = tab_bar.left <= x < tab_bar.right and tab_bar.top <= y < tab_bar.bottom
         tab_target = self.tab_bar.window_drop_target_at(x, y) if in_tab_bar else None
         in_central = central.left <= x < central.right and central.top <= y < central.bottom

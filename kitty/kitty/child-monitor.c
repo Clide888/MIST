@@ -1346,6 +1346,9 @@ render_prepared_os_window(
     monotonic_t now) {
     Tab *tab = os_window->tabs + os_window->active_tab;
     setup_os_window_for_rendering(os_window, tab, NULL, true, now);
+    // Advance the smoothed visual scale first so borders, cells and chrome
+    // drawn below all use the same scale in this frame (idempotent).
+    update_visual_scale(os_window, now);
     BorderRects *br = &tab->border_rects;
 #define BORDER_ARGS active_window_bg, num_visible_windows, all_windows_have_same_bg, os_window
     draw_borders(br, 0, br->num_base_rects, BORDER_ARGS, NULL);
@@ -1374,7 +1377,7 @@ render_prepared_os_window(
                 draw_rounded_borders(br, 0, br->num_base_rects, BORDER_ARGS, NULL);
                 if (!active_window_is_floating) {
                     drew_cursor_trail = true;
-                    draw_cursor_trail_if_needed(tab, active_window);
+                    draw_cursor_trail_if_needed(tab, active_window, os_window);
                 }
             }
             // The rects of each floating window are contiguous, after the base rects
@@ -1400,12 +1403,12 @@ render_prepared_os_window(
                 draw_cells(trd, os_window, i == tab->active_window, true, false, NULL, w, now);
             if (is_active_window && w->float_z) {
                 drew_cursor_trail = true;
-                draw_cursor_trail_if_needed(tab, active_window);
+                draw_cursor_trail_if_needed(tab, active_window, os_window);
             }
         }
     }
     if (!drew_base_rounded_borders) draw_rounded_borders(br, 0, br->num_base_rects, BORDER_ARGS, NULL);
-    if (!drew_cursor_trail) draw_cursor_trail_if_needed(tab, active_window);
+    if (!drew_cursor_trail) draw_cursor_trail_if_needed(tab, active_window, os_window);
 #undef BORDER_ARGS
     setup_os_window_for_rendering(os_window, tab, active_window, false, now);
     if (global_state.thumbnail_callback.os_window == os_window->id) {

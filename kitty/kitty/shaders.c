@@ -57,6 +57,123 @@ fluid_live_resize(const OSWindow *os_window) {
            os_window->viewport_width > 0 && os_window->viewport_height > 0;
 }
 
+// Defined below; forward-declared because update_visual_scale() snaps to the
+// target when effects are excluded (see PLAN.md §9).
+static bool effects_excluded_for_os_window(const OSWindow *os_window);
+
+// Width-driven adaptive scaling: the uniform scale the interface renders at.
+// The scale target depends only on the committed window width — never on
+// height — so a narrower window proportionally shrinks glyphs, cursor,
+// padding, borders and every other visual element while the logical grid
+// (and therefore PTY signalling) only changes when it really has to.
+float
+adaptive_scale_target(const OSWindow *os_window) {
+    if (!OPT(enabled)) return 1.f;
+    if (os_window->viewport_width <= 0 || os_window->viewport_height <= 0) return 1.f;
+    const int ref = OPT(reference_width) > 0 ? OPT(reference_width) : 1000;
+    float lo = OPT(minimum_scale), hi = OPT(maximum_scale);
+    if (lo > hi) { const float t = lo; lo = hi; hi = t; } // validate by swapping
+    float s = (float)os_window->viewport_width / (float)ref;
+    return MAX(lo, MIN(s, hi));
+}
+
+// Advance the smoothed visual scale towards its target. Evaluated at most
+// once per frame (multiple draws in a frame share the same `now`), snaps
+// instantly when effects are excluded for this window (see PLAN.md §9), and
+// seeds zero-initialized state with the current target on first use.
+float
+update_visual_scale(OSWindow *os_window, monotonic_t now) {
+    const bool adapt = OPT(enabled), fluid = fluid_live_resize(os_window);
+    if (!adapt && !fluid) return 1.f;
+    const float s_t = adaptive_scale_target(os_window);
+    // Target for this frame: with fluid resize active the stale picture is
+    // additionally fitted to the live window (this is exactly the historical
+    // fluid formula when adaptive scaling is off); otherwise the target is
+    // simply the adaptive scale. With adaptive scaling on the fit can never
+    // exceed the configured maximum (no upscaling unless explicitly asked).
+    float target = s_t;
+    if (fluid) {
+        const float fit =
+            MIN((float)os_window->live_resize.width / (float)os_window->viewport_width,
+                (float)os_window->live_resize.height / (float)os_window->viewport_height);
+        target = adapt ? MIN(s_t, fit) : fit;
+    }
+    if (!os_window->vscale.active) {
+        os_window->vscale.active = true;
+        if (os_window->vscale.scale <= 0.f) os_window->vscale.scale = s_t; // first ever use
+        os_window->vscale.at = now;
+        return os_window->vscale.scale;
+    }
+    if (now > os_window->vscale.at) {
+        const double dt = (double)(now - os_window->vscale.at) / 1e9;
+        const double tau = MAX(1.0, (double)(adapt ? OPT(transition_duration) : OPT(fluid_resize_smoothing))) / 1000.0;
+        if (effects_excluded_for_os_window(os_window)) {
+            // Mist: excluded foreground process → snap instead of interpolating
+            os_window->vscale.scale = target;
+        } else {
+            os_window->vscale.scale += (target - os_window->vscale.scale) * (float)(1.0 - exp(-dt / tau));
+        }
+        os_window->vscale.at = now;
+        if (fabsf(os_window->vscale.scale - target) < 0.0005f) os_window->vscale.scale = target;
+    }
+    return os_window->vscale.scale;
+}
+
+// The affine the renderer applies: logical coordinates (geometry, cell
+// offsets) are mapped about the center of the logical window — the committed
+// viewport divided by the scale target — onto the center of the physical
+// window. When no scaling applies this is the identity.
+static void
+visual_scale_affine(const OSWindow *os_window, float *s, double *cx, double *cy, double *ncx, double *ncy) {
+    const float s_t = adaptive_scale_target(os_window);
+    const bool fluid = fluid_live_resize(os_window);
+    const bool active = os_window->vscale.active && (OPT(enabled) || fluid);
+    const float S = active ? os_window->vscale.scale : 1.f;
+    const double vw = (double)os_window->viewport_width, vh = (double)os_window->viewport_height;
+    // physical target center
+    *ncx = 0.5 * (fluid ? (double)os_window->live_resize.width : vw);
+    *ncy = 0.5 * (fluid ? (double)os_window->live_resize.height : vh);
+    if (!active) {
+        // Nothing has been scaled yet (first frame ever): identity.
+        *s = 1.f;
+        *cx = *ncx;
+        *cy = *ncy;
+        return;
+    }
+    *s = S;
+    // logical window center (logical space = physical / s_t)
+    *cx = 0.5 * vw / (s_t > 0.f ? (double)s_t : 1.0);
+    *cy = 0.5 * vh / (s_t > 0.f ? (double)s_t : 1.0);
+}
+
+// The visual scale currently in effect for this window (1.0 when no
+// transform applies). Mirrors the value update_visual_scale() computes; the
+// state is advanced once per frame before any drawing, so all draw paths
+// observe the same value.
+float
+current_visual_scale(const OSWindow *os_window) {
+    if (!os_window->vscale.active) return 1.f;
+    if (!(OPT(enabled) || fluid_live_resize(os_window))) return 1.f;
+    return os_window->vscale.scale > 0.f ? os_window->vscale.scale : 1.f;
+}
+
+void
+visual_scale_map_point(const OSWindow *os_window, double *x, double *y) {
+    float S; double cx, cy, ncx, ncy;
+    visual_scale_affine(os_window, &S, &cx, &cy, &ncx, &ncy);
+    *x = (*x - cx) * S + ncx;
+    *y = (*y - cy) * S + ncy;
+}
+
+void
+visual_scale_unmap_point(const OSWindow *os_window, double *x, double *y) {
+    float S; double cx, cy, ncx, ncy;
+    visual_scale_affine(os_window, &S, &cx, &cy, &ncx, &ncy);
+    if (S <= 0.f) return;
+    *x = (*x - ncx) / S + cx;
+    *y = (*y - ncy) / S + cy;
+}
+
 // Mist: whether the foreground process of this OS window's active session is
 // listed in excluded_processes. Detection happens off the render path (see
 // window.py); gates here only read the cached flag.
@@ -80,6 +197,11 @@ typedef struct UIRenderData {
     GraphicsRenderData grd;
     WindowLogoRenderData *window_logo;
     float bg_alpha, inactive_text_alpha;
+    // Visual scale the logical picture is rendered with (fluid resize and/or
+    // adaptive scaling); 1.0 when no transform applies. Cell-derived pixel
+    // offsets added to the (already mapped) screen rect must be multiplied
+    // by this, see draw_cells().
+    float scale;
     bool has_background_image;
     color_type background_color; // RGB only
     monotonic_t now;
@@ -1719,13 +1841,17 @@ has_scrollbar(Window *w, Screen *screen) {
 
 static unsigned
 bar_border_width(const UIRenderData *ui) {
-    return MAX(1u, (unsigned)ceil(thickness_as_float(ui->os_window, 1)));
+    return MAX(1u, (unsigned)ceil(thickness_as_float(ui->os_window, 1) * ui->scale));
 }
 
 // The rect, including borders, of a full width bar along the top of the window
 static Viewport
 window_bar_rect(const UIRenderData *ui) {
-    return (Viewport){.left = ui->screen_left, .top = ui->screen_top, .width = ui->screen_width, .height = ui->cell_height + 2 + 2 * bar_border_width(ui)};
+    return (Viewport){
+        .left = ui->screen_left,
+        .top = ui->screen_top,
+        .width = ui->screen_width,
+        .height = (unsigned)lroundf((float)(ui->cell_height + 2) * ui->scale) + 2 * bar_border_width(ui)};
 }
 
 static void
@@ -1764,7 +1890,7 @@ render_bar_text(
         snprintf(titlebuf, arraysz(titlebuf), fit_to_text ? " %s " : " %s", PyUnicode_AsUTF8(title));
         size_t actual_width = max_width;
         if (!draw_window_title(
-                ui->os_window->fonts_data->font_sz_in_pts,
+                ui->os_window->fonts_data->font_sz_in_pts * ui->scale,
                 ui->os_window->fonts_data->logical_dpi_y,
                 titlebuf,
                 fg,
@@ -1785,7 +1911,7 @@ render_bar_text(
 // border. border_rect must be the size of the rendered text plus the borders.
 static void
 draw_bar(const UIRenderData *ui, const WindowBarData *bar, Viewport border_rect, color_type fg, color_type bg) {
-    const double thickness = thickness_as_float(ui->os_window, 1);
+    const double thickness = thickness_as_float(ui->os_window, 1) * ui->scale;
     const unsigned border_width = bar_border_width(ui);
     // The rounded rect shader anti-aliases each edge over a band extending
     // one pixel on either side of it, so keep the drawn line at least half a
@@ -1814,7 +1940,7 @@ draw_bar(const UIRenderData *ui, const WindowBarData *bar, Viewport border_rect,
     restore_viewport();
     free_texture(&data.texture_id);
     // finally draw border with transparent bg
-    draw_rounded_rect(border_rect, drawn_thickness, ui->cell_width, fg, bg, 0.f, 0, 0.f);
+    draw_rounded_rect(border_rect, drawn_thickness, ui->cell_width * ui->scale, fg, bg, 0.f, 0, 0.f);
 }
 
 static unsigned
@@ -1851,8 +1977,9 @@ has_hyperlink_target(OSWindow *os_window, Window *w, Screen *screen) {
 static unsigned
 hyperlink_target_bar_top(const UIRenderData *ui, unsigned bar_height) {
     const double max_top = ui->screen_height - bar_height;
-    const double row_top = (double)ui->screen->current_hyperlink_under_mouse.y * ui->cell_height + ui->screen->pixel_scroll_offset_y;
-    const double row_bottom = row_top + ui->cell_height;
+    const double row_top =
+        (double)ui->screen->current_hyperlink_under_mouse.y * ui->cell_height * ui->scale + ui->screen->pixel_scroll_offset_y * ui->scale;
+    const double row_bottom = row_top + ui->cell_height * ui->scale;
     double top = 0;
     switch (OPT(hyperlink_target_position)) {
         case HYPERLINK_TARGET_TOP: top = row_top < bar_height ? max_top : 0; break;
@@ -1874,7 +2001,7 @@ draw_hyperlink_target_tooltip(const UIRenderData *ui, Viewport rect, PyObject *u
     bar_colors(ui, &fg, &bg);
     if (!render_bar_text(ui, bar, url, rect.width - 2 * border_width, rect.height - 2 * border_width, true, fg, bg)) return;
     const unsigned width = bar->width + 2 * border_width;
-    const unsigned left = ui->screen->current_hyperlink_under_mouse.x * ui->cell_width;
+    const unsigned left = (unsigned)lroundf((float)ui->screen->current_hyperlink_under_mouse.x * ui->cell_width * ui->scale);
     rect.left += MIN(left, rect.width - width);
     rect.width = width;
     draw_bar(ui, bar, rect, fg, bg);
@@ -1918,12 +2045,13 @@ static void
 draw_window_number(const UIRenderData *ui) {
     if (!has_window_number(ui->window, ui->screen)) return;
     unsigned title_bar_height = 0, requested_height = ui->screen_height;
-    if (ui->window->title && PyUnicode_Check(ui->window->title) && (requested_height > (ui->cell_height + 1) * 2)) {
+    if (ui->window->title && PyUnicode_Check(ui->window->title) &&
+        (requested_height > (unsigned)lroundf((float)(ui->cell_height + 1) * 2 * ui->scale))) {
         title_bar_height = render_a_bar(ui, &ui->window->title_bar_data, ui->window->title, window_bar_rect(ui));
     }
-    unsigned height_for_letter = ui->screen_height - title_bar_height - ui->cell_height;
-    unsigned width_for_letter = ui->screen_width - ui->cell_width;
-    requested_height = MIN(12 * ui->cell_height, MIN(height_for_letter, width_for_letter));
+    unsigned height_for_letter = ui->screen_height - title_bar_height - (unsigned)lroundf((float)ui->cell_height * ui->scale);
+    unsigned width_for_letter = ui->screen_width - (unsigned)lroundf((float)ui->cell_width * ui->scale);
+    requested_height = MIN((unsigned)lroundf((float)(12 * ui->cell_height) * ui->scale), MIN(height_for_letter, width_for_letter));
     if (requested_height < 4) return;
 #define lr ui->screen->last_rendered_window_char
     if (!lr.canvas || lr.ch != ui->screen->display_window_char || lr.requested_height != requested_height) {
@@ -1987,15 +2115,18 @@ draw_scrollbar(const UIRenderData *ui) {
     screen_scrollbar_geometry(screen, &bar_frac, &visible_fraction);
     float opacity = OPT(scrollbar_handle_opacity);
     float track_opacity = window->scrollbar.is_hovering ? OPT(scrollbar_track_hover_opacity) : OPT(scrollbar_track_opacity);
-    int32_t scrollbar_width_px = (int32_t)(OPT(scrollbar_width) * ui->cell_width);
-    if (window->scrollbar.is_hovering) scrollbar_width_px = (int32_t)(OPT(scrollbar_hover_width) * ui->cell_width);
-    int32_t scrollbar_gap_px = (int32_t)(OPT(scrollbar_gap) * ui->cell_width);
-    unsigned scrollbar_radius = (unsigned)(OPT(scrollbar_radius) * ui->cell_width);
+    const float S = ui->scale;
+    int32_t scrollbar_width_px = (int32_t)(OPT(scrollbar_width) * ui->cell_width * S);
+    if (window->scrollbar.is_hovering) scrollbar_width_px = (int32_t)(OPT(scrollbar_hover_width) * ui->cell_width * S);
+    int32_t scrollbar_gap_px = (int32_t)(OPT(scrollbar_gap) * ui->cell_width * S);
+    unsigned scrollbar_radius = (unsigned)(OPT(scrollbar_radius) * ui->cell_width * S);
 
-    // Calculate window boundaries including padding
-    int32_t window_right_edge = ui->screen_left + ui->screen_width + window->render_data.geometry.spaces.right;
-    int32_t window_top_edge = ui->screen_top - window->render_data.geometry.spaces.top;
-    int32_t window_height = ui->screen_height + window->render_data.geometry.spaces.top + window->render_data.geometry.spaces.bottom;
+    // Calculate window boundaries including padding. The screen rect is
+    // already in physical pixels (mapped by the visual scale); the spaces
+    // are stored logically, so they are scaled too.
+    int32_t window_right_edge = ui->screen_left + ui->screen_width + (int32_t)lroundf((float)window->render_data.geometry.spaces.right * S);
+    int32_t window_top_edge = ui->screen_top - (int32_t)lroundf((float)window->render_data.geometry.spaces.top * S);
+    int32_t window_height = ui->screen_height + (int32_t)lroundf((float)(window->render_data.geometry.spaces.top + window->render_data.geometry.spaces.bottom) * S);
 
     // Position scrollbar on right side with gap
     int32_t scrollbar_left = window_right_edge - scrollbar_width_px - scrollbar_gap_px;
@@ -2003,7 +2134,7 @@ draw_scrollbar(const UIRenderData *ui) {
     int32_t scrollbar_height = window_height - 2 * scrollbar_gap_px;
 
     // Calculate thumb size and position
-    float min_thumb_height_fraction = (OPT(scrollbar_min_handle_height) * ui->cell_height) / (float)window_height;
+    float min_thumb_height_fraction = (OPT(scrollbar_min_handle_height) * ui->cell_height * S) / (float)window_height;
     float thumb_height_fraction = MAX(min_thumb_height_fraction, visible_fraction);
 
     // Convert to NDC (range -1.0 to 1.0, total span = 2.0, -1 is the top)
@@ -2172,16 +2303,18 @@ draw_progress_bar(const UIRenderData *ui) {
     color_type track_color = scrollbar_color(screen, OPT(scrollbar_track_color));
     float opacity = OPT(scrollbar_handle_opacity);
     float track_opacity = OPT(scrollbar_track_hover_opacity);
-    int32_t bar_thickness_px = (int32_t)(OPT(scrollbar_width) * ui->cell_width);
-    int32_t gap_px = (int32_t)(OPT(scrollbar_gap) * ui->cell_width);
-    unsigned bar_radius = (unsigned)(OPT(scrollbar_radius) * ui->cell_width);
+    const float S = ui->scale;
+    int32_t bar_thickness_px = (int32_t)(OPT(scrollbar_width) * ui->cell_width * S);
+    int32_t gap_px = (int32_t)(OPT(scrollbar_gap) * ui->cell_width * S);
+    unsigned bar_radius = (unsigned)(OPT(scrollbar_radius) * ui->cell_width * S);
     if (bar_thickness_px < 1) return;
 
-    // Calculate window boundaries including padding
-    int32_t window_left_edge = ui->screen_left - (int32_t)window->render_data.geometry.spaces.left;
-    int32_t window_top_edge = ui->screen_top - (int32_t)window->render_data.geometry.spaces.top;
-    int32_t window_width = ui->screen_width + (int32_t)(window->render_data.geometry.spaces.left + window->render_data.geometry.spaces.right);
-    int32_t window_height = ui->screen_height + (int32_t)(window->render_data.geometry.spaces.top + window->render_data.geometry.spaces.bottom);
+    // Calculate window boundaries including padding (spaces are logical, the
+    // screen rect is already mapped to physical pixels)
+    int32_t window_left_edge = ui->screen_left - (int32_t)lroundf((float)window->render_data.geometry.spaces.left * S);
+    int32_t window_top_edge = ui->screen_top - (int32_t)lroundf((float)window->render_data.geometry.spaces.top * S);
+    int32_t window_width = ui->screen_width + (int32_t)lroundf((float)(window->render_data.geometry.spaces.left + window->render_data.geometry.spaces.right) * S);
+    int32_t window_height = ui->screen_height + (int32_t)lroundf((float)(window->render_data.geometry.spaces.top + window->render_data.geometry.spaces.bottom) * S);
 
     // Position the track depending on the chosen edge
     int32_t track_left, track_top, track_width, track_height;
@@ -2264,8 +2397,11 @@ draw_window_logo(const UIRenderData *ui) {
         int left, top;
     } w;
     WindowLogoRenderData *wl = ui->window_logo;
-    w.height = wl->instance->height;
-    w.width = wl->instance->width;
+    // Natural-size logos are given in physical pixels; render them at the
+    // visual scale so they shrink with the rest of the interface (percentage
+    // based sizes below already follow the mapped viewport).
+    w.height = (unsigned)lroundf((float)wl->instance->height * ui->scale);
+    w.width = (unsigned)lroundf((float)wl->instance->width * ui->scale);
     if (OPT(window_logo_scale.width) > 0 || OPT(window_logo_scale.height) > 0) {
         unsigned scaled_wl_width = ui->screen_width, scaled_wl_height = ui->screen_height;
 
@@ -2282,12 +2418,12 @@ draw_window_logo(const UIRenderData *ui) {
         // [0 sy] Scales logo's y dimension to sy % of viewporty keeping original x dimension
         else if (OPT(window_logo_scale.width) == 0.0) {
             scaled_wl_height = (int)(scaled_wl_height * OPT(window_logo_scale.height) / 100);
-            scaled_wl_width = wl->instance->width;
+            scaled_wl_width = (unsigned)lroundf((float)wl->instance->width * ui->scale);
         }
         // [sx 0] Scales logo's x dimension to sx % of viewportx keeping original y dimension
         else if (OPT(window_logo_scale.height) == 0.0) {
             scaled_wl_width = (int)(scaled_wl_width * OPT(window_logo_scale.width) / 100);
-            scaled_wl_height = wl->instance->height;
+            scaled_wl_height = (unsigned)lroundf((float)wl->instance->height * ui->scale);
         }
         // [sx sy] Scales logo's x and y dimension to sx and sy % of viewportx and viewporty respectively
         else {
@@ -2327,11 +2463,12 @@ static void configure_cell_vao_attributes(ssize_t vao_idx, unsigned int base_cel
 static Viewport
 smooth_scroll_region_rect(const UIRenderData *ui, const SmoothScrollRenderRegion *r) {
     // The rectangle of the region in framebuffer pixels
+    const float S = ui->scale;
     return (Viewport){
-        .left = ui->screen_left + r->left * ui->cell_width,
-        .top = ui->screen_top + r->top * ui->cell_height + (unsigned)MAX(0, r->y_offset),
-        .width = r->width * ui->cell_width,
-        .height = r->height * ui->cell_height};
+        .left = ui->screen_left + (int32_t)lroundf((float)(r->left * ui->cell_width) * S),
+        .top = ui->screen_top + (int32_t)lroundf((float)(r->top * ui->cell_height) * S) + (int32_t)lroundf((float)MAX(0, r->y_offset) * S),
+        .width = (unsigned)lroundf((float)(r->width * ui->cell_width) * S),
+        .height = (unsigned)lroundf((float)(r->height * ui->cell_height) * S)};
 }
 
 static void
@@ -2350,8 +2487,8 @@ draw_smooth_scroll_regions(int program, const UIRenderData *ui, ssize_t vao_idx,
         configure_cell_vao_attributes(vao_idx, r->base_cell, 1);
         if (r->horizontal) {
             // The viewport can extend beyond the framebuffer, the scissor rectangle clips to the rectangle of the region
-            const int32_t x = (int32_t)vp.left - (int32_t)ui->cell_width + r->offset;
-            save_viewport(x, (int32_t)vp.top, vp.width + 2 * ui->cell_width, vp.height);
+            const int32_t x = (int32_t)vp.left - (int32_t)lroundf((float)ui->cell_width * ui->scale) + (int32_t)lroundf((float)r->offset * ui->scale);
+            save_viewport(x, (int32_t)vp.top, vp.width + 2 * (int32_t)lroundf((float)ui->cell_width * ui->scale), vp.height);
         } else save_viewport((int32_t)vp.left, (int32_t)vp.top, vp.width, vp.height);
         enable_scissor(vp);
         draw_quad(!for_final_output, smooth_scroll_render_region_strip_width(r) * smooth_scroll_render_region_strip_height(r));
@@ -2440,7 +2577,9 @@ draw_window_padding(const UIRenderData *ui, unsigned int cl, unsigned int ct, un
     const float R = fL + (float)ui->screen_width, B = T + (float)ui->screen_height;
 #define NX(px) (2.f * (px) / fbw - 1.f)
 #define NY(px) (2.f * (px) / fbh - 1.f)
-    const float dx = 2.f * cw / fbw, dy = 2.f * ch / fbh;
+    // The neighboring-cell tiles are drawn at the visual scale so a downscaled
+    // interface shows proportionally downscaled cell fragments in its padding.
+    const float dx = 2.f * cw * ui->scale / fbw, dy = 2.f * ch * ui->scale / fbh;
 
     bind_program(PADDING_PROGRAM);
     bind_style_texture(PADDING_PROGRAM, ui->screen);
@@ -2724,6 +2863,7 @@ draw_cells(
         .grd = grman_render_data(grman),
         .window_logo = wl,
         .inactive_text_alpha = current_inactive_text_alpha,
+        .scale = 1.f,
         // Floating windows are drawn over other windows, so they draw their
         // own background rather than letting the background image show through
         .has_background_image = has_bgimage(os_window) && !floating_window,
@@ -2732,75 +2872,69 @@ draw_cells(
         .now = now,
     };
     screen->reload_all_gpu_data = false;
-    // Fluid adaptive rendering: while the OS window is being resized the
-    // committed grid is stale. Render the whole stale picture smoothly scaled
-    // (uniform factor, centered) to fit the current window size, so content
-    // never jumps mid-resize. Pure render-layer transform: the grid, geometry
-    // and SIGWINCH are untouched and commit at the usual debounce point. When
-    // fluid_resize is off or no live resize is in progress this is a no-op.
+    // Visual scaling: while the OS window is being resized the committed grid
+    // is stale (fluid adaptive rendering) and/or the window is narrower than
+    // the adaptive reference width. The whole logical picture — grid, title
+    // bar, chrome — is mapped with one uniform scale about the center of the
+    // logical window into the physical window, so glyphs, cursor, padding and
+    // borders all shrink together while proportions stay intact. Pure
+    // render-layer transform: the grid, geometry and SIGWINCH are untouched
+    // and commit at the usual debounce point (never per animation frame).
+    // When neither fluid resize nor adaptive scaling applies this is a no-op.
     bool fluid = fluid_live_resize(os_window);
+    const bool adapt = OPT(enabled);
+    const float s_t = adaptive_scale_target(os_window);
     unsigned fluid_cl = 0, fluid_ct = 0, fluid_cr = 0, fluid_cb = 0;
-    if (fluid) {
-        const int target_w = (int)os_window->live_resize.width, target_h = (int)os_window->live_resize.height;
-        const int old_w = os_window->viewport_width, old_h = os_window->viewport_height;
-        const float s_target = MIN((float)target_w / (float)old_w, (float)target_h / (float)old_h);
-        if (!os_window->fluid.active) {
-            // First fluid draw of this resize session: start from the scale the
-            // content was last rendered at (1.0) so the transition is smooth.
-            os_window->fluid.active = true;
-            os_window->fluid.scale = 1.f;
-            os_window->fluid.at = now;
+    if (fluid || adapt) {
+        const float s = update_visual_scale(os_window, now);
+        ui.scale = s;
+        const int target_w = fluid ? (int)os_window->live_resize.width : os_window->viewport_width;
+        const int target_h = fluid ? (int)os_window->live_resize.height : os_window->viewport_height;
+        const bool transform = fluid || fabsf(s_t - 1.f) > 1e-4f || fabsf(s - 1.f) > 1e-4f;
+        if (transform) {
+            // Logical window center (logical space = physical / scale target)
+            // mapped onto the center of the physical window. With adaptive
+            // scaling off this is exactly the historical fluid transform.
+            const double cx = 0.5 * (double)os_window->viewport_width / (double)s_t;
+            const double cy = 0.5 * (double)os_window->viewport_height / (double)s_t;
+            const double ncx = 0.5 * (double)target_w, ncy = 0.5 * (double)target_h;
+            int nl = (int)lround(((double)ui.screen_left - cx) * s + ncx);
+            int nt = (int)lround(((double)ui.screen_top - cy) * s + ncy);
+            int nw = (int)lround((double)ui.screen_width * s);
+            int nh = (int)lround((double)ui.screen_height * s);
+            nw = MAX(1, MIN(nw, target_w));
+            nh = MAX(1, MIN(nh, target_h));
+            nl = MAX(0, MIN(nl, target_w - nw));
+            nt = MAX(0, MIN(nt, target_h - nh));
+            fluid_cl = (unsigned)nl;
+            fluid_ct = (unsigned)nt;
+            fluid_cr = (unsigned)(target_w - nl - nw);
+            fluid_cb = (unsigned)(target_h - nt - nh);
+            ui.screen_left = (unsigned)nl;
+            ui.screen_top = (unsigned)nt;
+            ui.screen_width = (unsigned)nw;
+            ui.screen_height = (unsigned)nh;
+            ui.full_framebuffer_width = (unsigned)target_w;
+            ui.full_framebuffer_height = (unsigned)target_h;
         }
-        if (now > os_window->fluid.at) {
-            // Exponential smoothing, evaluated once per frame (multiple draws
-            // in a frame share the same `now`).
-            const double dt = (double)(now - os_window->fluid.at) / 1e9;
-            const double tau = MAX(1.0, (double)OPT(fluid_resize_smoothing)) / 1000.0;
-            if (effects_excluded_for_os_window(os_window)) {
-                // Mist: excluded foreground process → snap instead of interpolating
-                os_window->fluid.scale = s_target;
-            } else {
-                os_window->fluid.scale += (s_target - os_window->fluid.scale) * (float)(1.0 - exp(-dt / tau));
-            }
-            os_window->fluid.at = now;
-        }
-        const float s = os_window->fluid.scale;
-        // Affine map of the old framebuffer space into the new one: uniform
-        // scale about the old center, re-centered in the new window.
-        const float cx = 0.5f * (float)old_w, cy = 0.5f * (float)old_h;
-        const float ncx = 0.5f * (float)target_w, ncy = 0.5f * (float)target_h;
-        int nl = (int)lroundf(((float)ui.screen_left - cx) * s + ncx);
-        int nt = (int)lroundf(((float)ui.screen_top - cy) * s + ncy);
-        int nw = (int)lroundf((float)ui.screen_width * s);
-        int nh = (int)lroundf((float)ui.screen_height * s);
-        nw = MAX(1, MIN(nw, target_w));
-        nh = MAX(1, MIN(nh, target_h));
-        nl = MAX(0, MIN(nl, target_w - nw));
-        nt = MAX(0, MIN(nt, target_h - nh));
-        fluid_cl = (unsigned)nl;
-        fluid_ct = (unsigned)nt;
-        fluid_cr = (unsigned)(target_w - nl - nw);
-        fluid_cb = (unsigned)(target_h - nt - nh);
-        ui.screen_left = (unsigned)nl;
-        ui.screen_top = (unsigned)nt;
-        ui.screen_width = (unsigned)nw;
-        ui.screen_height = (unsigned)nh;
-        ui.full_framebuffer_width = (unsigned)target_w;
-        ui.full_framebuffer_height = (unsigned)target_h;
     }
     save_viewport(ui.screen_left, ui.screen_top, ui.screen_width, ui.screen_height);
     if (ui.os_window->needs_layers) draw_cells_with_layers(&ui, srd->vao_idx);
     else draw_cells_without_layers(&ui, srd->vao_idx);
     restore_viewport();
     // The compensatory padding lies outside the per-window cell viewport, so it
-    // is drawn after restoring the full framebuffer viewport.
+    // is drawn after restoring the full framebuffer viewport. During a fluid
+    // live resize the whole margin between the scaled grid and the window edge
+    // is painted as strips; otherwise only the (scale-adjusted) compensatory
+    // slice is, with the outer padding left to the background pass as usual.
+    const float ps = ui.scale;
     if (window) {
         draw_window_padding(
             &ui,
-            fluid && is_single_window ? fluid_cl : window->size_mismatch_padding.left,
-            fluid && is_single_window ? fluid_ct : window->size_mismatch_padding.top,
-            fluid && is_single_window ? fluid_cr : window->size_mismatch_padding.right,
-            fluid && is_single_window ? fluid_cb : window->size_mismatch_padding.bottom,
+            fluid && is_single_window ? fluid_cl : (unsigned)lroundf((float)window->size_mismatch_padding.left * ps),
+            fluid && is_single_window ? fluid_ct : (unsigned)lroundf((float)window->size_mismatch_padding.top * ps),
+            fluid && is_single_window ? fluid_cr : (unsigned)lroundf((float)window->size_mismatch_padding.right * ps),
+            fluid && is_single_window ? fluid_cb : (unsigned)lroundf((float)window->size_mismatch_padding.bottom * ps),
             srd->vao_idx,
             !ui.os_window->needs_layers);
     } else if (title_bar_of) {
@@ -2808,8 +2942,10 @@ draw_cells(
         // its title bar. The layout ensures there is no compensatory padding
         // between the title bar and the window border.
         draw_window_padding(
-            &ui, fluid ? fluid_cl : title_bar_of->size_mismatch_padding.left, fluid ? fluid_ct : 0,
-            fluid ? fluid_cr : title_bar_of->size_mismatch_padding.right, 0, srd->vao_idx, !ui.os_window->needs_layers);
+            &ui,
+            fluid ? fluid_cl : (unsigned)lroundf((float)title_bar_of->size_mismatch_padding.left * ps), fluid ? fluid_ct : 0,
+            fluid ? fluid_cr : (unsigned)lroundf((float)title_bar_of->size_mismatch_padding.right * ps), 0, srd->vao_idx,
+            !ui.os_window->needs_layers);
     }
 }
 // }}}
@@ -2880,12 +3016,39 @@ draw_borders(
     bool all_windows_have_same_bg,
     OSWindow *w,
     const Window *floating_window) {
-    if (br->is_dirty) {
+    // The rect coordinates in rect_buf are stored in the logical space
+    // (scaled by the scale target). Transform them into physical pixels at
+    // upload time so the borders follow the current visual scale; the
+    // transform is a uniform scale about the viewport center, which in NDC
+    // is a plain multiplication. Re-uploads whenever the scale changes.
+    const float s_t = adaptive_scale_target(w);
+    const float S = current_visual_scale(w);
+    // NDC transform of the logical rect: scale by S about the center of the
+    // logical window (which sits at NDC 1/s_t - 1), landing at the viewport
+    // center. Reduces to a plain multiplication when s_t == 1.
+    const float ndc_off = s_t > 0.f ? S * (1.f - 1.f / s_t) : 0.f;
+    const bool identity = s_t == 1.f && S == 1.f;
+    if (br->is_dirty || br->uploaded_scale != S || br->uploaded_s_t != s_t) {
         br->is_dirty = false;
+        br->uploaded_scale = S;
+        br->uploaded_s_t = s_t;
         if (br->num_border_rects) {
             const size_t sz = sizeof(BorderRect) * br->num_border_rects;
-            void *borders_buf_address = alloc_and_map_vao_buffer(br->vao_idx, sz, 0);
-            if (borders_buf_address) memcpy(borders_buf_address, br->rect_buf, sz);
+            BorderRect *borders_buf_address = alloc_and_map_vao_buffer(br->vao_idx, sz, 0);
+            if (borders_buf_address) {
+                if (identity) memcpy(borders_buf_address, br->rect_buf, sz);
+                else {
+                    for (unsigned i = 0; i < br->num_border_rects; i++) {
+                        borders_buf_address[i] = br->rect_buf[i];
+                        BorderRect *r = borders_buf_address + i;
+                        if (r->left == -2.f && r->top == -2.f) continue; // !render sentinel
+                        r->left = r->left * S + ndc_off;
+                        r->top = r->top * S + ndc_off;
+                        r->right = r->right * S + ndc_off;
+                        r->bottom = r->bottom * S + ndc_off;
+                    }
+                }
+            }
             unmap_vao_buffer(br->vao_idx, 0);
         }
     }
@@ -2922,22 +3085,42 @@ draw_borders(
     unbind_vertex_array();
 }
 
+// Map a logical pixel coordinate (as stored by the layout) into physical
+// pixels: uniform scale by S about the center of the logical window — the
+// viewport center divided by the scale target — landing at the viewport
+// center. Reduces to p * S when s_t == 1.
+static inline float
+border_px_map(float p, float center, float S, float s_t) {
+    return p * S + center * (1.f - (s_t > 0.f ? S / s_t : 0.f));
+}
+
 static void
 draw_frame(const BorderRect *r, color_type color, color_type background, float background_opacity, const OSWindow *w) {
     // Draw the frame of a floating window, see frame.slang. The quad covers the
-    // window and its shadow, clipped to the OS window.
-    const int extra_x = (int)r->shadow_blur + abs(r->shadow_dx), extra_y = (int)r->shadow_blur + abs(r->shadow_dy);
+    // window and its shadow, clipped to the OS window. The rect is stored in
+    // the logical space, so it is mapped to physical pixels for this draw.
+    const float s_t = adaptive_scale_target(w);
+    const float S = current_visual_scale(w);
+    const float scx = 0.5f * (float)w->viewport_width, scy = 0.5f * (float)w->viewport_height;
+    const float pxl = border_px_map((float)r->px.left, scx, S, s_t), prt = border_px_map((float)r->px.top, scy, S, s_t);
+    const float pxr = border_px_map((float)r->px.right, scx, S, s_t), pxb = border_px_map((float)r->px.bottom, scy, S, s_t);
+    const float hole_l = border_px_map((float)r->hole.left, scx, S, s_t), hole_t = border_px_map((float)r->hole.top, scy, S, s_t);
+    const float hole_r = border_px_map((float)r->hole.right, scx, S, s_t), hole_b = border_px_map((float)r->hole.bottom, scy, S, s_t);
+    const float thickness = (float)r->thickness * S, radius = (float)r->radius * S;
+    const float shadow_blur = (float)r->shadow_blur * S;
+    const float shadow_dx = (float)r->shadow_dx * S, shadow_dy = (float)r->shadow_dy * S;
+    const int extra_x = (int)shadow_blur + (int)fabsf(shadow_dx), extra_y = (int)shadow_blur + (int)fabsf(shadow_dy);
     const int vw = (int)w->viewport_width, vh = (int)w->viewport_height;
-    const int left = MAX(0, (int)r->px.left - extra_x), top = MAX(0, (int)r->px.top - extra_y);
-    const int right = MIN(vw, (int)r->px.right + extra_x), bottom = MIN(vh, (int)r->px.bottom + extra_y);
+    const int left = MAX(0, (int)pxl - extra_x), top = MAX(0, (int)prt - extra_y);
+    const int right = MIN(vw, (int)pxr + extra_x), bottom = MIN(vh, (int)pxb + extra_y);
     if (right <= left || bottom <= top) return;
     bind_program(FRAME_PROGRAM);
 #define P(name) program_param(FRAME_PROGRAM, #name)
     param_2f(P(size), (float)(right - left), (float)(bottom - top));
-    param_2f(P(shadow_offset), (float)r->shadow_dx, (float)r->shadow_dy);
-    param_4f(P(rect), (float)((int)r->px.left - left), (float)((int)r->px.top - top), (float)((int)r->px.right - left), (float)((int)r->px.bottom - top));
-    param_4f(P(hole), (float)(r->hole.left - left), (float)(r->hole.top - top), (float)(r->hole.right - left), (float)(r->hole.bottom - top));
-    param_4f(P(params), (float)r->thickness, (float)r->radius, (float)r->style, (float)r->shadow_blur);
+    param_2f(P(shadow_offset), shadow_dx, shadow_dy);
+    param_4f(P(rect), pxl - (float)left, prt - (float)top, pxr - (float)left, pxb - (float)top);
+    param_4f(P(hole), hole_l - (float)left, hole_t - (float)top, hole_r - (float)left, hole_b - (float)top);
+    param_4f(P(params), thickness, radius, (float)r->style, shadow_blur);
     color_vec4(P(color), color, 1.f);
     color_vec4(P(background_color), background, background_opacity);
     color_vec4(P(shadow_color), r->shadow_color, r->shadow_blur ? r->shadow_opacity : 0.f);
@@ -2986,14 +3169,27 @@ draw_rounded_borders(
     float corner_bg_alpha = has_bgimage(w) ? OPT(background_tint) * OPT(background_tint_gaps) : effective_os_window_alpha(w);
     bind_vertex_array(br->vao_idx);
     if (!w->needs_layers) gpu_set_srgb_output(true);
+    const float s_t = adaptive_scale_target(w);
+    const float S = current_visual_scale(w);
+    const float scx = 0.5f * (float)w->viewport_width, scy = 0.5f * (float)w->viewport_height;
     for (unsigned i = start; i < start + count; i++) {
         const BorderRect *r = br->rect_buf + i;
         if (!r->radius || !r->thickness) continue;
-        Viewport rect = {.left = r->px.left, .top = r->px.top, .width = r->px.right - r->px.left, .height = r->px.bottom - r->px.top};
-        unsigned radius = MIN(r->radius, MIN(rect.width, rect.height) / 2);
+        const int pl = (int)lroundf(border_px_map((float)r->px.left, scx, S, s_t));
+        const int pt = (int)lroundf(border_px_map((float)r->px.top, scy, S, s_t));
+        const int pr = (int)lroundf(border_px_map((float)r->px.right, scx, S, s_t));
+        const int pb = (int)lroundf(border_px_map((float)r->px.bottom, scy, S, s_t));
+        Viewport rect = {
+            .left = pl,
+            .top = pt,
+            .width = (unsigned)MAX(0, pr - pl),
+            .height = (unsigned)MAX(0, pb - pt)};
+        if (!rect.width || !rect.height) continue;
+        const float radius_f = (float)r->radius * S;
+        unsigned radius = (unsigned)MIN(radius_f, MIN((float)rect.width, (float)rect.height) / 2.f);
         unsigned color_index = r->color & 0xff;
         color_type color = color_index == 3 ? r->color >> 8 : colors[MIN(color_index, 8u)];
-        draw_rounded_rect(rect, (float)r->thickness, radius, color, 0, 0.f, colors[0], corner_bg_alpha);
+        draw_rounded_rect(rect, (float)r->thickness * S, radius, color, 0, 0.f, colors[0], corner_bg_alpha);
     }
     if (!w->needs_layers) gpu_set_srgb_output(false);
     unbind_program();
@@ -3006,14 +3202,36 @@ draw_rounded_borders(
 
 // Cursor Trail {{{
 void
-draw_cursor_trail(CursorTrail *trail, Window *active_window) {
+draw_cursor_trail(CursorTrail *trail, Window *active_window, OSWindow *os_window) {
     bind_program(TRAIL_PROGRAM);
 
-    param_floats(program_param(TRAIL_PROGRAM, "x_coords"), 4, 1, trail->corner_x);
-    param_floats(program_param(TRAIL_PROGRAM, "y_coords"), 4, 1, trail->corner_y);
+    // The trail is simulated in the logical space so it tracks the cursor at
+    // any scale; map its NDC coordinates into physical pixels for drawing
+    // (identity when nothing is scaled).
+    float x_coords[4], y_coords[4], edge_x[2], edge_y[2];
+    memcpy(x_coords, trail->corner_x, sizeof(x_coords));
+    memcpy(y_coords, trail->corner_y, sizeof(y_coords));
+    memcpy(edge_x, trail->cursor_edge_x, sizeof(edge_x));
+    memcpy(edge_y, trail->cursor_edge_y, sizeof(edge_y));
+    const float s_t = adaptive_scale_target(os_window);
+    const float S = current_visual_scale(os_window);
+    if (s_t > 0.f && (s_t != 1.f || S != 1.f)) {
+        const float off = S * (1.f - 1.f / s_t);
+        for (int i = 0; i < 4; i++) {
+            x_coords[i] = x_coords[i] * S + off;
+            y_coords[i] = y_coords[i] * S + off;
+        }
+        for (int i = 0; i < 2; i++) {
+            edge_x[i] = edge_x[i] * S + off;
+            edge_y[i] = edge_y[i] * S + off;
+        }
+    }
 
-    param_floats(program_param(TRAIL_PROGRAM, "cursor_edge_x"), 2, 1, trail->cursor_edge_x);
-    param_floats(program_param(TRAIL_PROGRAM, "cursor_edge_y"), 2, 1, trail->cursor_edge_y);
+    param_floats(program_param(TRAIL_PROGRAM, "x_coords"), 4, 1, x_coords);
+    param_floats(program_param(TRAIL_PROGRAM, "y_coords"), 4, 1, y_coords);
+
+    param_floats(program_param(TRAIL_PROGRAM, "cursor_edge_x"), 2, 1, edge_x);
+    param_floats(program_param(TRAIL_PROGRAM, "cursor_edge_y"), 2, 1, edge_y);
 
     color_type trail_color = OPT(cursor_trail_color);
     if (trail_color == 0) { // 0 means "none" was specified
@@ -4055,13 +4273,13 @@ run_custom_end_shader(OSWindow *os_window, float sx, float sy, monotonic_t now) 
 }
 
 void
-draw_cursor_trail_if_needed(Tab *tab, Window *active_window) {
+draw_cursor_trail_if_needed(Tab *tab, Window *active_window, OSWindow *os_window) {
     // Called by render_prepared_os_window() at the stacking level of the active
     // window, so that floating windows above it hide the trail
     const Screen *active_screen = active_window ? active_window->render_data.screen : NULL;
     if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && !(active_screen && active_screen->effects_excluded) &&
         tab->cursor_trail.needs_render && !(custom_shaders.end.active && custom_shaders.end.bypass_builtin_trail))
-        draw_cursor_trail(&tab->cursor_trail, active_window);
+        draw_cursor_trail(&tab->cursor_trail, active_window, os_window);
 }
 
 static void

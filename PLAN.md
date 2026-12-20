@@ -667,3 +667,54 @@ user benefit).
   fresh `~/.config/mist/mist.conf`; `echo $TERM $TERM_PROGRAM
   $MIST_WINDOW_ID`; WM class via `xprop`; shell integration reload;
   apps that probed kitty (e.g. `echo $KITTY_WINDOW_ID` must be empty).
+
+## 11. Width-adaptive (proportional) UI downscaling — 2026-12-19
+
+Feature spec: directions.txt (`scale = min(1, available_width /
+reference_width)`, width-only input, uniform factor, everything visual
+scales, no reflow/column changes, no per-frame PTY resizes).
+
+**Design (Option B, render-layer transform — no quantized cell size):**
+
+- *Logical space*: `Layout._set_dimensions` (layout/base.py) now divides
+  the physical viewport by the scale target via
+  `logical_viewport_for_window()` (also used by tab_bar layout and all
+  DnD/mouse viewport hit-tests in boss/tabs). The grid is laid out in
+  logical pixels = physical / s_target, so at defaults the logical width
+  equals `reference_width` inside the clamp range: **columns are
+  invariant**, rows grow as the scale shrinks, and `resize_pty`/SIGWINCH
+  fire only when the logical grid really changes (existing debounce —
+  never per animation frame). Cell size stays the base font cell.
+- *Scale state*: one `OSWindow.vscale {scale, at, active}` (renamed from
+  `fluid`). `update_visual_scale()` (shaders.c) advances it once per
+  frame (idempotent; called from `render_prepared_os_window` before any
+  border/cell drawing): target = `s_target` normally,
+  `min(s_target, fluid_fit)` during a live resize with adaptive on, and
+  the historical fluid fit alone with adaptive off (byte-compatible).
+  Exponential smoothing with `transition_duration` (adaptive) or
+  `fluid_resize_smoothing` (fluid only); snaps when effects are excluded
+  (§9) or on first use (seed = s_target).
+- *Render*: `draw_cells` maps the whole logical picture about the center
+  of the logical window (viewport / 2·s_target) onto the physical center
+  with the smoothed scale — the same affine the historical fluid path
+  used, so s_target=1 is unchanged. `UIRenderData.scale` carries the
+  factor; every cell-derived pixel offset added to the mapped rect
+  (title bar, window number, scrollbar/progress bars, smooth-scroll
+  strips, padding tiles, logo, hyperlink bar) is multiplied by it.
+  Borders transform at GPU-upload time (NDC ×S + offset; re-upload on
+  scale change via `BorderRects.uploaded_scale/s_t`), rounded borders
+  and floating frames map their CPU rects per draw. Cursor trail stays
+  simulated in logical NDC and is mapped at draw.
+- *Input*: `set_os_window_mouse_position` inverse-maps physical → logical
+  when adaptive is on (all cell/padding/scrollbar/title/drag consumers
+  then agree); scrollbar thumb fractions are compared after mapping the
+  mouse back to physical. IME anchor rect is mapped logical → physical.
+  Keyboard path untouched.
+- *Config*: `[adaptive_scaling]` section (accepted as a no-op header —
+  format is flat) with `enabled/reference_width/minimum_scale/
+  maximum_scale/transition_duration`; `scale_factor()` validator
+  (0.1–4.0); C mirror `adaptive_scale_target()` must stay in sync with
+  Python `_adaptive_scale()`.
+- *Tests*: `kitty_tests/options.py::test_adaptive_scaling` (defaults,
+  section header, validation, pure scale math) — run post-build.
+  User docs: MIST.md §4.1; option help strings in definition.py.

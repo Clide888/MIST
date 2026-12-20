@@ -367,6 +367,7 @@ option_names = (
     'dynamic_background_opacity',
     'editor',
     'enable_audio_bell',
+    'enabled',
     'enabled_layouts',
     'env',
     'excluded_processes',
@@ -422,7 +423,9 @@ option_names = (
     'mark2_foreground',
     'mark3_background',
     'mark3_foreground',
+    'maximum_scale',
     'menu_map',
+    'minimum_scale',
     'modify_font',
     'momentum_scroll',
     'mouse_hide_wait',
@@ -438,6 +441,7 @@ option_names = (
     'pointer_shape_when_dragging',
     'pointer_shape_when_grabbed',
     'progress_bar',
+    'reference_width',
     'remap_modifiers',
     'remember_window_position',
     'remember_window_size',
@@ -500,6 +504,7 @@ option_names = (
     'text_composition_strategy',
     'text_fg_override_threshold',
     'touch_scroll_multiplier',
+    'transition_duration',
     'transparent_background_colors',
     'typing_animation',
     'typing_animation_duration',
@@ -606,6 +611,7 @@ class Options:
     dynamic_background_opacity: bool = False
     editor: str = '.'
     enable_audio_bell: bool = True
+    enabled: bool = True
     enabled_layouts: list[str] = ['fat', 'grid', 'horizontal', 'splits', 'stack', 'tall', 'vertical']
     excluded_processes: tuple[str, ...] = ()
     file_transfer_confirmation_bypass: str = ''
@@ -655,6 +661,8 @@ class Options:
     mark2_foreground: Color = Color(0, 0, 0)
     mark3_background: Color = Color(242, 116, 188)
     mark3_foreground: Color = Color(0, 0, 0)
+    maximum_scale: float = 1.0
+    minimum_scale: float = 0.65
     momentum_scroll: float = 0.96
     mouse_hide_wait: MouseHideWait = MouseHideWait(hide_wait=0.0, show_wait=0.0, show_threshold=40, scroll_show=True) if is_macos else MouseHideWait(hide_wait=3.0, show_wait=0.0, show_threshold=40, scroll_show=True)
     notify_on_cmd_finish: NotifyOnCmdFinish = NotifyOnCmdFinish(when='never', duration=5.0, action='notify', cmdline=(), clear_on=('focus', 'next'))
@@ -667,6 +675,7 @@ class Options:
     pointer_shape_when_dragging: tuple[str, str] = ('beam', 'crosshair')
     pointer_shape_when_grabbed: choices_for_pointer_shape_when_grabbed = 'arrow'
     progress_bar: choices_for_progress_bar = 'top'
+    reference_width: int = 1200
     remap_modifiers: dict[int, int] = {}
     remember_window_position: bool = False
     remember_window_size: bool = True
@@ -727,6 +736,7 @@ class Options:
     text_composition_strategy: str = 'platform'
     text_fg_override_threshold: tuple[float, typing.Literal['%', 'ratio']] = (0.0, '%')
     touch_scroll_multiplier: float = 1.0
+    transition_duration: int = 150
     transparent_background_colors: tuple[tuple[kitty.fast_data_types.Color, float], ...] = ()
     typing_animation: bool = True
     typing_animation_duration: float = 120.0
@@ -737,7 +747,7 @@ class Options:
     update_check_interval: float = 24.0
     url_color: Color = Color(0, 135, 189)
     url_excluded_characters: str = ''
-    url_prefixes: tuple[str, ...] = ('file', 'ftp', 'ftps', 'gemini', 'git', 'gopher', 'http', 'https', 'irc', 'ircs', 'kitty', 'mailto', 'news', 'sftp', 'ssh')
+    url_prefixes: tuple[str, ...] = ('file', 'ftp', 'ftps', 'gemini', 'git', 'gopher', 'http', 'https', 'irc', 'ircs', 'mist', 'mailto', 'news', 'sftp', 'ssh')
     url_style: int = 3
     visual_bell_color: kitty.fast_data_types.Color | None = None
     visual_bell_duration: tuple[float, kitty.options.utils.EasingFunction, kitty.options.utils.EasingFunction] = (0.0, kitty.options.utils.EasingFunction(), kitty.options.utils.EasingFunction())

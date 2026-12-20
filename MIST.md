@@ -103,6 +103,13 @@ directory (automatic color themes, `open-actions.conf`, …) live in
 Example `mist.conf`:
 
 ```conf
+[adaptive_scaling]
+enabled yes
+reference_width 1200
+minimum_scale 0.65
+maximum_scale 1.0
+transition_duration 150
+
 # Fluid adaptive rendering
 fluid_resize yes
 fluid_resize_smoothing 100
@@ -128,11 +135,48 @@ excluded_processes htop btop vim nvim
 
 ## 4. Features and options
 
-All options below are defined in the **Mist Animations** and **Mist
-Effects** groups; every option also appears in `mist --help` with its full
-description.
+All options below are defined in the **Adaptive scaling**, **Mist
+Animations** and **Mist Effects** groups; every option also appears in
+`mist --help` with its full description.
 
-### 4.1 Fluid adaptive rendering
+### 4.1 Width-adaptive scaling
+
+When the window is narrower than `reference_width`, the entire interface
+is rendered at a uniformly reduced scale:
+
+```
+scale = clamp(window_width / reference_width, minimum_scale, maximum_scale)
+```
+
+Width is the **only** input — height never affects the scale — and the
+scale never exceeds 100% unless `maximum_scale` is raised above `1.0`.
+The scale is applied in the render layer as a single proportional
+transform of the whole picture: terminal glyphs, cursor and its trail,
+padding, borders and rounded corners, shadows, background, blur and
+transparency, motion trails and every other visual element shrink
+together, keeping their original proportions. Nothing is stretched and
+nothing is rearranged: the logical grid keeps its column count (at the
+default settings a window of any width inside the clamp range lays out
+as if it were `reference_width` wide), so the PTY size only changes when
+the grid genuinely changes, at the usual debounce point — never once per
+animation frame. Widening the window restores the normal size smoothly
+(`transition_duration` controls the smoothing time constant).
+
+Mouse coordinates are inverse-transformed so cell selection, clicking,
+the scrollbar and drag targets stay accurate; keyboard input is
+unaffected; IME candidate windows follow the scaled cursor. With
+`enabled no` the feature is off entirely and only fluid live-resize
+behavior (§4.2) applies.
+
+| Option | Type | Default | Meaning |
+|--------|------|---------|---------|
+| `enabled` | bool | `yes` | Master switch (`no` = interface always renders at normal size) |
+| `reference_width` | int (px) | `1200` | Window width at which the scale is exactly 100% |
+| `minimum_scale` | float | `0.65` | Lower clamp for the scale factor |
+| `maximum_scale` | float | `1.0` | Upper clamp (raise above `1.0` to allow upscaling) |
+| `transition_duration` | int (ms) | `150` | Exponential smoothing time constant for scale changes |
+
+### 4.2 Fluid adaptive rendering
 
 While the OS window is being resized, the terminal grid (rows × columns)
 is rendered smoothly scaled to fit the window at all times — content
@@ -148,7 +192,7 @@ the program still gets `SIGWINCH` at the usual debounce point
 Effects-exclusion interaction: while an excluded foreground process owns
 the session, fluid smoothing snaps instantly instead of interpolating.
 
-### 4.2 Typing animation
+### 4.3 Typing animation
 
 Freshly changed cells fade in (with a subtle rise) when new output
 arrives. Purely a rendering effect — output and program state are never
@@ -161,7 +205,7 @@ The cell under the cursor is always drawn at full strength.
 | `typing_animation_duration` | float (ms) | `120` | Per-cell fade-in time |
 | `typing_animation_intensity` | float 0–1 | `1` | `0` = pure fade, `1` = cells start one line below and rise into place (values > 1 clamped) |
 
-### 4.3 Cursor trail & motion fade
+### 4.4 Cursor trail & motion fade
 
 | Option | Type | Default | Meaning |
 |--------|------|---------|---------|
@@ -186,7 +230,7 @@ Available trail/animation presets include `cursor-trail-default`,
 `inside-the-matrix`, `northern-lights`, `pond-ripple`, `screen-shake`,
 `spotlight`, `tab-change`, …).
 
-### 4.4 Process-aware visual effects exclusion
+### 4.5 Process-aware visual effects exclusion
 
 | Option | Type | Default | Meaning |
 |--------|------|---------|---------|
@@ -214,7 +258,7 @@ Example:
 excluded_processes htop btop vim nvim less
 ```
 
-### 4.5 Window model (deliberately lean)
+### 4.6 Window model (deliberately lean)
 
 Mist is a **single terminal per application window**:
 
@@ -276,5 +320,6 @@ xprop -id <winid> WM_CLASS                 # → "mist", "mist"
 ls ~/.config/mist/mist.conf                # fresh config dir
 # in vim/htop: effects pause (excluded_processes)
 # resize window: grid scales smoothly (fluid_resize)
+# narrow the window: whole UI shrinks proportionally (adaptive_scaling)
 # type at shell: cells fade in (typing_animation)
 ```
