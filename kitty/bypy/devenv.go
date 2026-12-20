@@ -426,7 +426,7 @@ func build(args []string) {
 }
 
 func docs(args []string) {
-	setup_to_run_python()
+	python := setup_build_env()
 	nf := flag.NewFlagSet("deps", flag.ExitOnError)
 	livereload := nf.Bool("live-reload", false, "build the docs and make them available via s local server with live reloading for ease of development")
 	failwarn := nf.Bool("fail-warn", false, "make warnings fatal when building the docs")
@@ -434,6 +434,12 @@ func docs(args []string) {
 		exit(err)
 	}
 	exe := filepath.Join(root_dir(), "bin", "sphinx-build")
+	if _, err := os.Stat(exe); err != nil {
+		// installs the doc requirements (bootstrapping the dependency
+		// bundle first if this tree has not been built yet)
+		dependencies_for_docs()
+	}
+	ensure_built(python)
 	aexe := filepath.Join(root_dir(), "bin", "sphinx-autobuild")
 	target := "docs"
 
@@ -705,6 +711,37 @@ func package_arch(stage, out_dir, version string) string {
 	return move_to(matches[0], out_dir)
 }
 
+// Shared setup for commands that may need to build things: chdir into the
+// kitty checkout, ensure the dependency bundle exists, set up the
+// environment for the bundled python and return its path.
+func setup_build_env() string {
+	chdir_to_base()
+	if _, err := os.Stat(folder); err != nil {
+		dependencies(nil)
+	}
+	root := root_dir()
+	os.Setenv("DEVELOP_ROOT", root)
+	os.Setenv("SLANGC", filepath.Join(root, "bin", "slangc"))
+	prepend("PKG_CONFIG_PATH", filepath.Join(root, "lib", "pkgconfig"))
+	if runtime.GOOS == "darwin" {
+		os.Setenv("PKGCONFIG_EXE", filepath.Join(root, "bin", "pkg-config"))
+	}
+	return setup_to_run_python()
+}
+
+// docs/conf.py imports kitty.fast_data_types — the compiled C extension —
+// so the docs cannot be built until the extension is.
+func ensure_built(python string) {
+	matches, err := filepath.Glob(filepath.Join("kitty", "fast_data_types*.so"))
+	if err != nil {
+		exit(err)
+	}
+	if len(matches) == 0 {
+		fmt.Println("The C extension is not built yet, running setup.py develop ...")
+		run_tool(python, "setup.py", "develop")
+	}
+}
+
 // package() builds the documentation itself with a plain `make docs` when
 // docs/_build/html is missing. That runs whatever sphinx-build is on PATH,
 // which inherits PYTHONHOME pointing at the bundled python — if the system
@@ -712,19 +749,18 @@ func package_arch(stage, out_dir, version string) string {
 // "Fatal Python error: Failed to import encodings module". Build the docs
 // here first with the bundled sphinx-build (exactly like `./dev.sh docs`
 // does), so package() finds them and skips its own broken build.
-func ensure_package_docs(root string) {
+func ensure_package_docs(python string) {
 	for _, p := range []string{
 		filepath.Join("docs", "_build", "html"),
 		filepath.Join("docs", "_build", "man"),
 	} {
 		if _, err := os.Stat(p); err != nil {
-			sphinx := filepath.Join(root, "bin", "sphinx-build")
+			sphinx := filepath.Join(root_dir(), "bin", "sphinx-build")
 			if _, err := os.Stat(sphinx); err != nil {
-				exit("Documentation is required to build packages but sphinx is not installed for the bundled python. Run:\n" +
-					"  ./dev.sh deps --for-docs\n" +
-					"  ./dev.sh docs\n" +
-					"then retry ./dev.sh package")
+				fmt.Println("Installing documentation dependencies ...")
+				dependencies_for_docs()
 			}
+			ensure_built(python)
 			run_tool("make", "docs", "SPHINXBUILD="+sphinx)
 			return
 		}
@@ -746,16 +782,8 @@ func package_distro(args []string) {
 	default:
 		exit(package_usage)
 	}
-	chdir_to_base()
-	if _, err := os.Stat(folder); err != nil {
-		dependencies(nil)
-	}
-	root := root_dir()
-	os.Setenv("DEVELOP_ROOT", root)
-	os.Setenv("SLANGC", filepath.Join(root, "bin", "slangc"))
-	prepend("PKG_CONFIG_PATH", filepath.Join(root, "lib", "pkgconfig"))
-	python := setup_to_run_python()
-	ensure_package_docs(root)
+	python := setup_build_env()
+	ensure_package_docs(python)
 	// Stage the build output as an FHS tree under dist/stage
 	stage := filepath.Join("dist", "stage")
 	if err := os.RemoveAll(stage); err != nil {

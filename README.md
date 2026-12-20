@@ -51,15 +51,13 @@ the distro's native packager, so the corresponding tool must be installed:
 accepted as an alias (`./dev.sh --as debian`). Packages depend only on the
 C library and conflict with `kitty` (both ship a `kitten` binary).
 
-Packages ship the man pages and HTML docs, so the first packaging run needs
-the docs built once (they are built with the bundled sphinx, not the system
-one; on a fresh tree `deps --for-docs` downloads the build-dependencies
-bundle first if it is missing):
-
-```sh
-./dev.sh deps --for-docs    # install sphinx into the bundled python
-./dev.sh docs               # → kitty/docs/_build/{html,man}
-```
+Packages ship the man pages and HTML docs. The first packaging run builds
+them automatically with the bundled sphinx (not the system one, whose
+interpreter would inherit `PYTHONHOME` and fail to start): if needed it
+downloads the build-dependencies bundle, installs sphinx into the bundled
+python, builds the C extension (`docs/conf.py` imports it) and runs
+`make docs` — the manual equivalent being `./dev.sh build`,
+`./dev.sh deps --for-docs` and `./dev.sh docs`.
 
 ## Configuration
 
