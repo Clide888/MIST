@@ -2506,6 +2506,15 @@ call_cell_program(int program, const UIRenderData *ui, ssize_t vao_idx, bool for
     bind_vao_uniform_buffer(vao_idx, uniform_buffer, program_uniform_block(program, "CellRenderData").slot);
     bind_vao_uniform_buffer(vao_idx, color_table_buffer, program_uniform_block(program, "ColorTable").slot);
     param_1ui(program_param(program, "draw_bg_bitfield"), draw_bg_bitfield);
+    // MIST: glyphs live in the sprite atlas at base size. When the interface
+    // renders at a visual scale below 1, one destination pixel covers more
+    // than one source texel; tell the fragment shader how much so it can
+    // average the covered texels (preserving stroke coverage) instead of
+    // point-sampling them away. At scale >= 1 the factor is 1 and sampling
+    // matches the unscaled rendering exactly. Only programs that sample
+    // sprites declare the parameter, hence the guarded lookup.
+    int32_t sprite_minification_loc = try_program_param(program, "sprite_minification");
+    if (sprite_minification_loc >= 0) param_1f(sprite_minification_loc, ui->scale > 0.f && ui->scale < 1.f ? 1.f / ui->scale : 1.f);
     if (for_final_output) gpu_set_srgb_output(true);
     draw_quad(!for_final_output, render_lines_for_screen(ui->screen) * ui->screen->columns);
     if (UNLIKELY(ui->screen->smooth_scroll_render.num_strip_cells)) draw_smooth_scroll_regions(program, ui, vao_idx, for_final_output);

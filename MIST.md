@@ -162,6 +162,12 @@ the grid genuinely changes, at the usual debounce point — never once per
 animation frame. Widening the window restores the normal size smoothly
 (`transition_duration` controls the smoothing time constant).
 
+Glyphs keep their stroke weight at every scale: they are rasterized once
+at the normal font size, and when the picture is drawn smaller the
+renderer averages the source pixels each destination pixel covers
+instead of point-sampling them, so text gets smaller without getting
+thinner. Nothing is stretched and the font is not emboldened.
+
 Mouse coordinates are inverse-transformed so cell selection, clicking,
 the scrollbar and drag targets stay accurate; keyboard input is
 unaffected; IME candidate windows follow the scaled cursor. With

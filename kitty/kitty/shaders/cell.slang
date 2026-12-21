@@ -48,6 +48,10 @@ struct Params {
     uint draw_bg_bitfield;
     float text_contrast;
     float text_gamma_adjustment;
+    // MIST: source texels covered by one destination pixel (>= 1). Above 1 the
+    // sprite atlas is minified (adaptive scaling renders below 100%) and the
+    // fragment shader averages the covered texels, see sample_sprite().
+    float sprite_minification;
 };
 [[vk::push_constant]]
 ConstantBuffer<Params> uniforms;
@@ -207,6 +211,10 @@ vertex_main(
         uint2 decs = get_decorations_indices(sprite_idx, uint(in_url), text_attrs);
         vo.strike_pos = to_sprite_pos(cell_data.pos, decs[0]);
         vo.underline_pos = to_sprite_pos(cell_data.pos, decs[1]);
+        // MIST: z < 0 marks an unused decoration so the fragment shader can
+        // skip sampling it entirely (sprite 0 is the blank sprite).
+        if (decs[0] == 0u) vo.strike_pos.z = -1.0f;
+        if (decs[1] == 0u) vo.underline_pos.z = -1.0f;
 
         // Cursor
         vo.cursor_color_premult = float4(cell_data.cursor.bg * crd.cursor_opacity, crd.cursor_opacity);
@@ -215,6 +223,7 @@ vertex_main(
         vo.decoration_fg = if_one_then(cell_data.has_block_cursor, final_cursor_text_color, vo.decoration_fg);
         uint cursor_sprite = cell_data.cursor_fg_sprite_idx * uint(cell_data.has_cursor);
         vo.cursor_pos = to_sprite_pos(cell_data.pos, cursor_sprite);
+        if (cursor_sprite == 0u) vo.cursor_pos.z = -1.0f;
         uint skip_text = uint((sprite_idx[0] & SPRITE_INDEX_MASK) == 0u && decs[0] == 0u && decs[1] == 0u && cursor_sprite == 0u);
         vo.underline_exclusion_pos = to_underline_exclusion_pos(sprite_idx) | (skip_text * SKIP_TEXT_FLAG) | (sprite_idx[0] & SPRITE_FG_MIX_MASK);
 
@@ -303,15 +312,70 @@ foreground_contrast(float4 over, float3 under, float text_contrast, float text_g
     return foreground_contrast_old(over, under);
 }
 
+// MIST: coverage-preserving sampling of the sprite atlas under adaptive
+// scaling. Glyphs are rasterized at the base font size, while the cell quads
+// shrink when the interface renders at a visual scale below 1, so each
+// destination pixel covers more than one source texel. A single NEAREST tap
+// then point-samples the larger source: stroke texels that fall between sample
+// positions are dropped, which thins text instead of merely shrinking it.
+// Average the source texels actually covered by the destination pixel — an
+// exact box filter in atlas texel space, sub-texel phase included — so ink
+// coverage, and with it the apparent stroke weight, is preserved. The kernel
+// collapses to one tap when the minification factor is 1 (scale >= 1), which
+// is bit-identical to the unscaled rendering.
+float4
+sample_sprite(float3 sprite_pos) {
+    // z < 0 marks an unused decoration sprite (see vertex_main)
+    if (sprite_pos.z < 0.0f) return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    const float m = max(uniforms.sprite_minification, 1.0f);
+    if (m <= 1.0001f) return sprites.SampleLevel(sprite_pos, 0);
+    const float3 sz = float3(texture_size(sprites));
+    // Destination pixel centre in texel space (uv scaled by the texture size).
+    // Both axes follow the uv, so no texture orientation assumption is needed.
+    const float2 centre = sprite_pos.xy * sz.xy;
+    // Source footprint of one destination pixel: an m x m texel box.
+    const float2 lo = centre - 0.5f * m, hi = centre + 0.5f * m;
+    // Restrict taps to this sprite's slot so a tap can never read a
+    // neighbouring sprite (the artifact nearest filtering was chosen to avoid).
+    // Every rasterized fragment samples strictly inside its slot: boundary
+    // fragments are owned by the quad whose inclusive edge they sit on, so
+    // this floor recovers the slot exactly.
+    const float2 slot_lo = float2(
+        floor(sprite_pos.x * float(crd.sprites_xnum)) * float(crd.cell_width),
+        floor(sprite_pos.y * float(crd.sprites_ynum)) * float(crd.cell_height + 1u));
+    // The glyph region spans cell_height rows; the +1 row holds decoration
+    // metadata and lies outside the uv produced by to_sprite_pos().
+    const float2 slot_hi = slot_lo + float2(float(crd.cell_width), float(crd.cell_height)) - 1.0f;
+    int2 t0 = int2(max(floor(lo), slot_lo));
+    int2 t1 = int2(min(ceil(hi) - 1.0f, slot_hi));
+    // At most 4 x 4 taps: exact for minification up to 4 (scale >= 25%).
+    t1 = min(t1, t0 + 3);
+    float4 acc = 0.0f;
+    float wsum = 0.0f;
+    for (int y = t0.y; y <= t1.y; y++) {
+        for (int x = t0.x; x <= t1.x; x++) {
+            const float2 a = max(float2(x, y), lo), b = min(float2(x + 1, y + 1), hi);
+            const float w = max(b.x - a.x, 0.0f) * max(b.y - a.y, 0.0f);
+            if (w > 0.0f) {
+                const float2 tap = (float2(x, y) + 0.5f) * float2(1.0f / sz.x, 1.0f / sz.y);
+                acc += w * sprites.SampleLevel(float3(tap, sprite_pos.z), 0);
+                wsum += w;
+            }
+        }
+    }
+    if (wsum <= 0.0f) return sprites.SampleLevel(sprite_pos, 0); // degenerate box, e.g. empty slot
+    return acc / wsum;
+}
+
 float4
 load_text_foreground_color(float3 sprite_pos, float colored_sprite, float3 cell_foreground, uint underline_exclusion_pos) {
     // For colored sprites use the color from the sprite rather than the text foreground
     // Return non-premultiplied foreground color
-    float4 text_fg = sprites.SampleLevel(sprite_pos, 0);
+    float4 text_fg = sample_sprite(sprite_pos);
     float3 rgb = lerp(cell_foreground, text_fg.xyz, colored_sprite);
     if ((underline_exclusion_pos & FG_MIX_FLAG) != 0u) {
         // The sprite to the right has the weight of the foreground color, relative to the alpha
-        float fg_weight = sprites.SampleLevel(sprite_pos + float3(1.0f / float(crd.sprites_xnum), 0.0f, 0.0f), 0).w;
+        float fg_weight = sample_sprite(sprite_pos + float3(1.0f / float(crd.sprites_xnum), 0.0f, 0.0f)).w;
         rgb += cell_foreground * fg_weight;
     }
     return float4(rgb, text_fg.w);
@@ -331,13 +395,13 @@ calculate_premul_foreground_from_sprites(
     // Return premul foreground color from decorations (cursor, underline, strikethrough)
     float3 sz = float3(texture_size(sprites));
 
-    float underline_alpha = sprites.SampleLevel(underline_pos, 0).w;
+    float underline_alpha = sample_sprite(underline_pos).w;
     int3 fetch_coord = int3(int(sprite_pos.x * sz.x), int(underline_exclusion_pos & UNDERLINE_EXCLUSION_POS_MASK), int(sprite_pos.z));
     float underline_exclusion = texel_fetch(sprites, fetch_coord).w;
 
     underline_alpha *= 1.0 - underline_exclusion;
-    float strike_alpha = sprites.SampleLevel(strike_pos, 0).w;
-    float cursor_alpha = sprites.SampleLevel(cursor_pos, 0).w;
+    float strike_alpha = sample_sprite(strike_pos).w;
+    float cursor_alpha = sample_sprite(cursor_pos).w;
 
     float combined_alpha = min(text_fg.w + strike_alpha, 1.0);
 

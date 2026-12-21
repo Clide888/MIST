@@ -718,3 +718,59 @@ scales, no reflow/column changes, no per-frame PTY resizes).
 - *Tests*: `kitty_tests/options.py::test_adaptive_scaling` (defaults,
   section header, validation, pure scale math) — run post-build.
   User docs: MIST.md §4.1; option help strings in definition.py.
+
+### 11.1 Glyph sampling under downscale (stroke thinning) — 2026-12-19
+
+- *Symptom*: at 80/70/50% the grid text lost apparent stroke weight
+  (thin, sometimes broken stems) — not blur and not jaggedness.
+- *Cause*: glyphs are rasterized once at the base font size into the
+  sprite atlas (slots `fcm.cell_width × cell_height+1`;
+  `realloc_sprite_texture` in shaders.c uses `GPU_FILTER_NEAREST` with
+  no mipmaps and `fragment_main` samples explicit LOD 0 — nearest was
+  chosen so 1:1 never bleeds between atlas slots). Cell quads are
+  positioned by NDC fractions, so at scale S<1 each quad shrinks by S
+  and the full-resolution sprite is minified into it. One NEAREST tap
+  per destination pixel then point-samples the larger source: 1–2 px
+  stroke texels fall between sample positions and are dropped. No
+  averaging happens anywhere, so ink coverage — and perceived weight —
+  is lost, and the fractional cell pitch makes the drop phase-dependent.
+- *Fix*: `sample_sprite()` in cell.slang performs an exact box (area)
+  resample over the texel footprint `m = 1/S` with sub-texel phase
+  weights, clamped to the sprite's atlas slot (preserving nearest's
+  no-bleed property). The push constant `sprite_minification` (Params)
+  is set in `call_cell_program` from `UIRenderData.scale` via a guarded
+  `try_program_param` lookup — the background-only cell variant has no
+  text parameters. `m <= 1.0001` collapses to the original single tap,
+  so 100% rendering stays bit-identical; the kernel is capped at 4x4
+  taps (exact down to 25% scale). Unused decoration sprites are marked
+  `z < 0` in the vertex shader so empty strike/underline/cursor slots
+  cost no taps. All five atlas sample sites (glyph alpha/rgb, fg-mix
+  weight, underline, strikethrough, cursor) go through the helper; the
+  underline-exclusion `texel_fetch` keeps its integer semantics.
+- *Solutions evaluated* (per task, in the listed order):
+  1. **Scale-aware glyph rasterization** — ideal long-term (hinting at
+     the target ppem), but the font group feeds *both* layout metrics
+     and the atlas; a second render-only group would require splitting
+     logical/physical metrics across ~20 `os_window->fonts_data`
+     consumers plus dirty-all invalidation on every scale change
+     (clean lines only re-render when dirty, `screen_update_cell_data`).
+     Deferred as a follow-up. Note `render_bar_text` already rasterizes
+     title-bar text at `font_sz × scale`.
+  2. **Grayscale antialiasing** — already in use
+     (`FT_RENDER_MODE_NORMAL`); not the missing ingredient.
+  3. **Fractional pixel alignment** — cell pitch = cell×S is
+     non-integer by construction, so alignment cannot recover dropped
+     ink; the box filter absorbs the sub-texel phase exactly instead.
+  4. **Hinting at the target pixel size** — folded into (1); with the
+     usual light hinting, re-rasterizing at 7.7/5.5 pt yields grayscale
+     AA close to the area-resampled result anyway.
+  5. **Coverage adjustment to preserve perceived weight** — area
+     resampling already preserves ink coverage exactly; an extra gamma
+     boost would embolden, which the constraints forbid, so none is
+     applied. Revisit only if testing at 50% still reads light.
+- *Verification (no build, per directive)*: slang.py `parse_slang_text`
+  plus delimiter-balance on cell.slang; tree-sitter C on shaders.c
+  (20 = 20 pre-existing error nodes, none in the touched region);
+  manual review of all sample sites. User tests at 100/80/70/50%:
+  100% must be unchanged; stems, underlines and the block cursor keep
+  their weight at 80/70/50%.
