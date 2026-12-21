@@ -19,7 +19,7 @@ import (
 
 // The scrollbar, which looks and behaves like the scrollbar of kitty windows,
 // see draw_scrollbar() in kitty/shaders.c and handle_scrollbar_mouse() in
-// kitty/mouse.c, with the options of kitty.conf. It is drawn with the
+// kitty/mouse.c, with the options of mist.conf. It is drawn with the
 // graphics protocol over the right edge of the rows, as images of the exact
 // size in pixels: the handle, and the track in three parts, its top and bottom
 // and its middle, which is placed once in each row between them. The images
@@ -31,7 +31,7 @@ import (
 // the percentage shown in the status line, see View.Render(), by rows, once
 // they are counted, see rows.go, and by lines until then.
 
-// When the scrollbar is shown, as the scrollbar option of kitty.conf
+// When the scrollbar is shown, as the scrollbar option of mist.conf
 type scrollbar_visibility int
 
 const (
@@ -48,7 +48,7 @@ var scrollbar_visibilities = map[string]scrollbar_visibility{
 	"scrolled-and-hovered": scrollbar_scrolled_and_hovered, "scrolled-or-hovered": scrollbar_scrolled_or_hovered,
 }
 
-// A color of the scrollbar, as the scrollbar_*_color options of kitty.conf
+// A color of the scrollbar, as the scrollbar_*_color options of mist.conf
 type scrollbar_color struct {
 	kind scrollbar_color_kind
 	// for scrollbar_color_rgb
@@ -63,8 +63,8 @@ const (
 	scrollbar_color_rgb
 )
 
-// The options of the scrollbar, those of kitty.conf, with the sizes in
-// units of cells, as in kitty.conf
+// The options of the scrollbar, those of mist.conf, with the sizes in
+// units of cells, as in mist.conf
 type scrollbar_options struct {
 	visibility                                                           scrollbar_visibility
 	interactive, jump_on_click                                           bool
@@ -73,7 +73,7 @@ type scrollbar_options struct {
 	handle_color, track_color                                            scrollbar_color
 }
 
-// The defaults of kitty.conf
+// The defaults of mist.conf
 func default_scrollbar_options() scrollbar_options {
 	return scrollbar_options{
 		visibility: scrollbar_scrolled, interactive: true, jump_on_click: true,
@@ -82,7 +82,7 @@ func default_scrollbar_options() scrollbar_options {
 	}
 }
 
-// The value of a positive_float option of kitty.conf
+// The value of a positive_float option of mist.conf
 func positive_float(val string) (float64, error) {
 	f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
 	if err != nil {
@@ -109,7 +109,7 @@ func parse_scrollbar_color(val string) (scrollbar_color, error) {
 	}
 }
 
-// Set the option of kitty.conf, if it is one of the scrollbar, returns an
+// Set the option of mist.conf, if it is one of the scrollbar, returns an
 // error for values that are not valid, which leave the option as it was
 func (self *scrollbar_options) parse(key, val string) (err error) {
 	set_float := func(dest *float64) {
@@ -165,9 +165,9 @@ func (self *scrollbar_options) parse(key, val string) (err error) {
 }
 
 // The options of the scrollbar for the scrollbar option of pager.conf, with
-// the function kitty.conf is read with, nil if the scrollbar is not shown.
-// Options that are not valid, or a kitty.conf that cannot be read, have the
-// defaults, as in kitty, and are returned as the error, a kitty.conf that
+// the function mist.conf is read with, nil if the scrollbar is not shown.
+// Options that are not valid, or a mist.conf that cannot be read, have the
+// defaults, as in kitty, and are returned as the error, a mist.conf that
 // does not exist is not one.
 func scrollbar_options_for(setting Scrollbar_Choice_Type, read_kitty_config func(func(key, val string) error) error) (*scrollbar_options, error) {
 	if setting == Scrollbar_no {
@@ -415,8 +415,8 @@ type terminal_colors struct {
 	palette     [256]style.RGBA
 	has_palette [256]bool
 	// The kitty specific colors of OSC 21, see docs/color-stack.rst, which
-	// are those kitty draws, also when they were changed since kitty.conf
-	// was read, and are used instead of those of kitty.conf when kitty
+	// are those kitty draws, also when they were changed since mist.conf
+	// was read, and are used instead of those of mist.conf when kitty
 	// reports them, see kitty_color()
 	kitty_colors     [num_kitty_colors]style.RGBA
 	has_kitty_colors [num_kitty_colors]bool
@@ -848,8 +848,8 @@ func (self *app) paint_scrollbar(f *Frame) {
 		return
 	}
 	light := self.light.Load()
-	// those of kitty.conf, unless set in pager.conf
-	// those kitty reported, or of kitty.conf, unless set in pager.conf
+	// those of mist.conf, unless set in pager.conf
+	// those kitty reported, or of mist.conf, unless set in pager.conf
 	color := func(c style.AutoColorOrIndex, which kitty_color, kitty scrollbar_color) style.RGBA {
 		if !c.IsAuto {
 			return sb.colors.rgb(c.ColorOrIndex)

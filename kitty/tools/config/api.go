@@ -78,7 +78,7 @@ var kitty_os = sync.OnceValue(func() string {
 func geninclude(path string) (string, error) {
 	cmd := exec.Command(path)
 	cmd.Env = os.Environ()
-	cmd.Env = append(cmd.Env, "KITTY_OS="+kitty_os())
+	cmd.Env = append(cmd.Env, "MIST_OS="+kitty_os())
 	if strings.HasSuffix(path, ".py") && unix.Access(path, unix.X_OK) != nil {
 		if utils.KittyExe() == "" || strings.HasPrefix(path, ":") {
 			cmd = exec.Command("python", path)
@@ -105,7 +105,7 @@ func geninclude(path string) (string, error) {
 
 func ExpandVars(x string) string {
 	return os.Expand(x, func(k string) string {
-		if k == "KITTY_OS" {
+		if k == "MIST_OS" {
 			return kitty_os()
 		}
 		return os.Getenv(k)
@@ -356,7 +356,7 @@ func is_kitty_gui_cmdline(exe string, cmd ...string) bool {
 	if len(cmd) == 0 {
 		return false
 	}
-	if filepath.Base(exe) != "kitty" {
+	if filepath.Base(exe) != "mist" {
 		return false
 	}
 	if len(cmd) == 1 {
@@ -438,7 +438,7 @@ func (self Patcher) Patch(path, sentinel, content string, settings_to_comment_ou
 
 func ReloadConfigInKitty(in_parent_only bool) error {
 	if in_parent_only {
-		if pid, err := strconv.ParseInt(os.Getenv("KITTY_PID"), 10, 32); err == nil {
+		if pid, err := strconv.ParseInt(os.Getenv("MIST_PID"), 10, 32); err == nil {
 			if p, err := process.NewProcess(int32(pid)); err == nil {
 				if exe, eerr := p.Exe(); eerr == nil {
 					if c, err := p.CmdlineSlice(); err == nil && is_kitty_gui_cmdline(exe, c...) {
@@ -457,7 +457,7 @@ func ReloadConfigInKitty(in_parent_only bool) error {
 		for _, line := range utils.Splitlines(utils.UnsafeBytesToString(ps_out)) {
 			line = strings.TrimSpace(line)
 			if pid_string, argv0, found := strings.Cut(line, " "); found {
-				if pid, err := strconv.ParseInt(strings.TrimSpace(pid_string), 10, 32); err == nil && strings.Contains(argv0, "kitty") {
+				if pid, err := strconv.ParseInt(strings.TrimSpace(pid_string), 10, 32); err == nil && strings.Contains(argv0, "mist") {
 					if p, err := process.NewProcess(int32(pid)); err == nil {
 						if cmdline, err := p.CmdlineSlice(); err == nil {
 							if exe, err := p.Exe(); err == nil && is_kitty_gui_cmdline(exe, cmdline...) {
@@ -475,7 +475,7 @@ func ReloadConfigInKitty(in_parent_only bool) error {
 var OverrideEffectiveConfigPath string
 
 func ReadKittyConfig(line_handler func(key, val string) error, override_effective_config_path ...string) error {
-	kp := os.Getenv("KITTY_PID")
+	kp := os.Getenv("MIST_PID")
 	kitty_conf_path := ""
 	if len(override_effective_config_path) > 0 {
 		kitty_conf_path = override_effective_config_path[0]
@@ -487,7 +487,7 @@ func ReadKittyConfig(line_handler func(key, val string) error, override_effectiv
 		}
 	}
 	if kitty_conf_path == "" {
-		kitty_conf_path = filepath.Join(utils.ConfigDir(), "kitty.conf")
+		kitty_conf_path = filepath.Join(utils.ConfigDir(), "mist.conf")
 	}
 	cp := ConfigParser{LineHandler: line_handler}
 	return cp.ParseFiles(kitty_conf_path)

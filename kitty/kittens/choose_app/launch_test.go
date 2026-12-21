@@ -130,7 +130,7 @@ func TestOpenTargets(t *testing.T) {
 	if diff := cmp.Diff([]string{"foot", "-e", "nvim", a_md}, runs[0].Argv); diff != "" {
 		t.Fatalf("Incorrect command with custom terminal:\n%s", diff)
 	}
-	settings.Terminal = "kitty"
+	settings.Terminal = "mist"
 
 	// Failures, with exit codes like xdg-open
 	exit_code := func(err error) int {

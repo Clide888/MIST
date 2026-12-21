@@ -29,7 +29,7 @@ const PROGRAM_STATUS_PROCESS_EXITED = "\x1b]7501;process-exited\x1b\\"
 // program could read it from /proc/<pid of this process>/environ. Programs that
 // can read the memory of other processes of the user can read it, but they can
 // read the memory of kitty as well.
-const PROCESS_EXIT_TOKEN_FD_ENV_VAR = "KITTY_PROCESS_EXIT_TOKEN_FD"
+const PROCESS_EXIT_TOKEN_FD_ENV_VAR = "MIST_PROCESS_EXIT_TOKEN_FD"
 
 // Like PROGRAM_STATUS_PROCESS_EXITED, with the wait status of the program, as
 // waitpid() gives it, and the token from PROCESS_EXIT_TOKEN_FD_ENV_VAR, if there is one,
@@ -59,7 +59,7 @@ func TakeProcessExitToken() string {
 	}
 	if err != nil {
 		// kitty then reports the exit status of the process of the window
-		fmt.Fprintln(os.Stderr, "Not reporting the exit status of the program to kitty:", err)
+		fmt.Fprintln(os.Stderr, "Not reporting the exit status of the program to mist:", err)
 		return ""
 	}
 	return token

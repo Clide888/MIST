@@ -17,7 +17,7 @@ from .utils import log_error, which
 
 def setup_fish_env(env: dict[str, str], argv: list[str]) -> None:
     val = env.get('XDG_DATA_DIRS')
-    env['KITTY_FISH_XDG_DATA_DIR'] = shell_integration_dir
+    env['MIST_FISH_XDG_DATA_DIR'] = shell_integration_dir
     if not val:
         env['XDG_DATA_DIRS'] = shell_integration_dir
     else:
@@ -61,11 +61,11 @@ def setup_zsh_env(env: dict[str, str], argv: list[str]) -> None:
             # zsh-newuser-install never runs as root but we assume that it does
             return
     if zdotdir is not None:
-        env['KITTY_ORIG_ZDOTDIR'] = zdotdir
+        env['MIST_ORIG_ZDOTDIR'] = zdotdir
     else:
-        # KITTY_ORIG_ZDOTDIR can be set at this point if, for example, the global
+        # MIST_ORIG_ZDOTDIR can be set at this point if, for example, the global
         # zshenv overrides ZDOTDIR; we try to limit the damage in this case
-        env.pop('KITTY_ORIG_ZDOTDIR', None)
+        env.pop('MIST_ORIG_ZDOTDIR', None)
     env['ZDOTDIR'] = os.path.join(shell_integration_dir, 'zsh')
 
 
@@ -138,12 +138,12 @@ def bash_sys_startup_files(exe: str) -> BashSysStartupFiles | None:
 
 def setup_bash_sys_startup_files(env: dict[str, str], argv0: str) -> None:
     # Explicitly specified locations override the probing
-    if 'KITTY_BASH_ETC_LOCATION' in env or 'KITTY_BASH_SYS_PROFILE' in env:
+    if 'MIST_BASH_ETC_LOCATION' in env or 'MIST_BASH_SYS_PROFILE' in env:
         return
     exe = which(argv0.lstrip('-')) or argv0
     files = bash_sys_startup_files(exe)
     if files is not None:
-        env['KITTY_BASH_SYS_PROFILE'], env['KITTY_BASH_SYS_BASHRC'] = files
+        env['MIST_BASH_SYS_PROFILE'], env['MIST_BASH_SYS_BASHRC'] = files
 
 
 def setup_bash_env(env: dict[str, str], argv: list[str]) -> None:
@@ -211,18 +211,18 @@ def setup_bash_env(env: dict[str, str], argv: list[str]) -> None:
         # non-interactive shell
         return
     env['ENV'] = os.path.join(shell_integration_dir, 'bash', 'kitty.bash')
-    env['KITTY_BASH_INJECT'] = ' '.join(inject)
+    env['MIST_BASH_INJECT'] = ' '.join(inject)
     if posix_env:
-        env['KITTY_BASH_POSIX_ENV'] = posix_env
+        env['MIST_BASH_POSIX_ENV'] = posix_env
     if rcfile:
-        env['KITTY_BASH_RCFILE'] = rcfile
+        env['MIST_BASH_RCFILE'] = rcfile
     setup_bash_sys_startup_files(env, argv[0])
     for i in sorted(remove_args, reverse=True):
         del argv[i]
     if 'HISTFILE' not in env and 'posix' not in inject:
         # In POSIX mode the default history file is ~/.sh_history instead of ~/.bash_history
         env['HISTFILE'] = os.path.expanduser('~/.bash_history')
-        env['KITTY_BASH_UNEXPORT_HISTFILE'] = '1'
+        env['MIST_BASH_UNEXPORT_HISTFILE'] = '1'
     argv.insert(1, '--posix')
 
 
@@ -320,7 +320,7 @@ def modify_shell_environ(opts: Options, env: dict[str, str], argv: list[str]) ->
     ksi = get_effective_ksi_env_var(opts)
     if shell is None or not ksi:
         return
-    env['KITTY_SHELL_INTEGRATION'] = ksi
+    env['MIST_SHELL_INTEGRATION'] = ksi
     if not shell_integration_allows_rc_modification(opts):
         return
     f = ENV_MODIFIERS.get(shell)

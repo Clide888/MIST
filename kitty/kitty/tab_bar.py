@@ -33,7 +33,6 @@ from .fast_data_types import (
     pt_to_px,
     set_tab_bar_render_data,
     update_tab_bar_edge_colors,
-    viewport_for_window,
     wcswidth,
 )
 from .progress import ProgressState
@@ -1013,7 +1012,9 @@ class TabBar:
 
     def layout(self) -> None:
         self.cancel_selection()  # its cells mean nothing in another layout
-        central, tab_bar, vw, vh, cell_width, cell_height = viewport_for_window(self.os_window_id)
+        from .layout.base import logical_viewport_for_window
+
+        central, tab_bar, vw, vh, cell_width, cell_height = logical_viewport_for_window(self.os_window_id)
         if self.is_vertical:
             if tab_bar.width < cell_width or tab_bar.height < cell_height:
                 return

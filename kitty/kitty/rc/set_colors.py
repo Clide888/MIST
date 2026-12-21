@@ -40,7 +40,7 @@ class SetColors(RemoteCommand):
     desc = (
         'Set the terminal colors for the specified windows/tabs (defaults to active window).'
         ' You can either specify the path to a conf file'
-        ' (in the same format as :file:`kitty.conf`) to read the colors from or you can specify individual colors,'
+        ' (in the same format as :file:`mist.conf`) to read the colors from or you can specify individual colors,'
         ' for example::\n\n'
         '    kitten @ set-colors foreground=red background=white'
     )
@@ -54,7 +54,7 @@ cause colors to be changed in all windows.
 
 --configured -c
 type=bool-set
-Also change the configured colors (i.e. the colors kitty will use for new
+Also change the configured colors (i.e. the colors mist will use for new
 windows or after a reset). Without this option, colors are set as if by the
 program running in the window, so changing the background does not change the
 light/dark color scheme preference reported to programs.
@@ -62,7 +62,7 @@ light/dark color scheme preference reported to programs.
 
 --reset
 type=bool-set
-Restore all colors to the values they had at kitty startup. Note that if you specify
+Restore all colors to the values they had at mist startup. Note that if you specify
 this option, any color arguments are ignored and :option:`kitten @ set-colors --configured` and :option:`kitten @ set-colors --all` are implied.
 """
         + '\n\n'

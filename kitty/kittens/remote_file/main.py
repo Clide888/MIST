@@ -18,7 +18,7 @@ is_ssh_kitten_sentinel = '!#*&$#($ssh-kitten)(##$'
 def option_text() -> str:
     # The -h short alias was intentionally dropped from --hostname below:
     # Go's cli reserves -h for --help, and the only caller (internal to
-    # kitty) uses the long --hostname form.
+    # mist) uses the long --hostname form.
     return """\
 --mode -m
 choices=ask,edit
@@ -51,7 +51,7 @@ def handle_result(args: list[str], data: str | None, target_window_id: int, boss
         # The file is in a temporary directory created by the open action in
         # main.go, which must outlive the program opening the file.
         tdir = os.path.dirname(data)
-        if os.path.basename(tdir).startswith('kitty-remote-file-open-'):
+        if os.path.basename(tdir).startswith('mist-remote-file-open-'):
             boss.atexit.rmtree(tdir)
         cmd = command_for_open(get_options().open_url_with)
         open_cmd(cmd, data)
@@ -63,5 +63,5 @@ elif __name__ == '__doc__':
     cd = sys.cli_docs  # type: ignore
     cd['usage'] = ''
     cd['options'] = option_text
-    cd['help_text'] = 'Ask the user what to do with the remote file. For internal use by kitty, do not run it directly.'
+    cd['help_text'] = 'Ask the user what to do with the remote file. For internal use by mist, do not run it directly.'
     cd['short_desc'] = 'Handle remote files'

@@ -187,10 +187,10 @@ func set_askpass(hostname_for_match, uname string, overrides []string) (need_to_
 		os.Setenv("SSH_ASKPASS", exe)
 		os.Setenv("KITTY_KITTEN_RUN_MODULE", "ssh_askpass")
 		// Provide data to askpass so it can lookup auth settings in ssh.conf
-		os.Setenv("KITTY_SSH_ASKPASS_HOST", hostname_for_match)
-		os.Setenv("KITTY_SSH_ASKPASS_USER", uname)
+		os.Setenv("MIST_SSH_ASKPASS_HOST", hostname_for_match)
+		os.Setenv("MIST_SSH_ASKPASS_USER", uname)
 		ov, _ := json.Marshal(overrides)
-		os.Setenv("KITTY_SSH_ASKPASS_OVERRIDES", string(ov))
+		os.Setenv("MIST_SSH_ASKPASS_OVERRIDES", string(ov))
 		if !need_to_request_data {
 			os.Setenv("SSH_ASKPASS_REQUIRE", "force")
 		}
@@ -265,22 +265,22 @@ func serialize_env(cd *connection_data, get_local_env func(string) (string, bool
 	add_env("TERM", os.Getenv("TERM"), RelevantKittyOpts().Term)
 	add_env("COLORTERM", "truecolor")
 	env = append(env, cd.host_opts.Env...)
-	add_env("KITTY_WINDOW_ID", os.Getenv("KITTY_WINDOW_ID"))
+	add_env("MIST_WINDOW_ID", os.Getenv("MIST_WINDOW_ID"))
 	add_env("WINDOWID", os.Getenv("WINDOWID"))
 	if ksi != "" {
-		add_env("KITTY_SHELL_INTEGRATION", ksi)
+		add_env("MIST_SHELL_INTEGRATION", ksi)
 	} else {
-		env = append(env, &EnvInstruction{key: "KITTY_SHELL_INTEGRATION", delete_on_remote: true})
+		env = append(env, &EnvInstruction{key: "MIST_SHELL_INTEGRATION", delete_on_remote: true})
 	}
-	add_non_literal_env("KITTY_SSH_KITTEN_DATA_DIR", cd.host_opts.Remote_dir)
-	add_non_literal_env("KITTY_LOGIN_SHELL", cd.host_opts.Login_shell)
-	add_non_literal_env("KITTY_LOGIN_CWD", cd.host_opts.Cwd)
+	add_non_literal_env("MIST_SSH_KITTEN_DATA_DIR", cd.host_opts.Remote_dir)
+	add_non_literal_env("MIST_LOGIN_SHELL", cd.host_opts.Login_shell)
+	add_non_literal_env("MIST_LOGIN_CWD", cd.host_opts.Cwd)
 	if cd.host_opts.Remote_kitty != Remote_kitty_no {
-		add_env("KITTY_REMOTE", cd.host_opts.Remote_kitty.String())
+		add_env("MIST_REMOTE", cd.host_opts.Remote_kitty.String())
 	}
-	add_env("KITTY_PUBLIC_KEY", os.Getenv("KITTY_PUBLIC_KEY"))
+	add_env("MIST_PUBLIC_KEY", os.Getenv("MIST_PUBLIC_KEY"))
 	if cd.listen_on != "" {
-		add_env("KITTY_LISTEN_ON", cd.listen_on)
+		add_env("MIST_LISTEN_ON", cd.listen_on)
 	}
 	return final_env_instructions(cd.script_type == "py", get_local_env, env...), ksi
 }
@@ -432,7 +432,7 @@ func prepare_exec_cmd(cd *connection_data) string {
 	for i, arg := range cd.remote_args {
 		args[i] = strings.ReplaceAll(arg, "'", "'\"'\"'")
 	}
-	return "unset KITTY_SHELL_INTEGRATION; exec \"$login_shell\" -c '" + strings.Join(args, " ") + "'"
+	return "unset MIST_SHELL_INTEGRATION; exec \"$login_shell\" -c '" + strings.Join(args, " ") + "'"
 }
 
 func prepare_remote_cmd(cd *connection_data) string {
@@ -473,7 +473,7 @@ func prepare_script(script string, replacements map[string]string) string {
 
 func bootstrap_script(cd *connection_data) (err error) {
 	if cd.request_id == "" {
-		cd.request_id = os.Getenv("KITTY_PID") + "-" + os.Getenv("KITTY_WINDOW_ID")
+		cd.request_id = os.Getenv("MIST_PID") + "-" + os.Getenv("MIST_WINDOW_ID")
 	}
 	export_home_cmd := prepare_home_command(cd)
 	exec_cmd := ""
@@ -751,9 +751,9 @@ func run_ssh(ssh_args, server_args, found_extra_args []string, ssh_config_channe
 	master_is_alive, master_checked := false, false
 	var control_master_args []string
 	if host_opts.Share_connections {
-		kpid, err := strconv.Atoi(os.Getenv("KITTY_PID"))
+		kpid, err := strconv.Atoi(os.Getenv("MIST_PID"))
 		if err != nil {
-			return 1, fmt.Errorf("Invalid KITTY_PID env var not an integer: %#v", os.Getenv("KITTY_PID"))
+			return 1, fmt.Errorf("Invalid MIST_PID env var not an integer: %#v", os.Getenv("MIST_PID"))
 		}
 		control_master_args, err = connection_sharing_args(kpid)
 		if err != nil {
@@ -816,7 +816,7 @@ func run_ssh(ssh_args, server_args, found_extra_args []string, ssh_config_channe
 	// Whether to check that an existing master is responsive in parallel with
 	// starting the session. Not needed if we know there is no master.
 	probe_master := host_opts.Share_connections && (!master_checked || master_is_alive)
-	if host_opts.Forward_remote_control && os.Getenv("KITTY_LISTEN_ON") != "" {
+	if host_opts.Forward_remote_control && os.Getenv("MIST_LISTEN_ON") != "" {
 		if !host_opts.Share_connections {
 			return 1, fmt.Errorf("Cannot use forward_remote_control=yes without share_connections=yes as it relies on SSH Controlmasters")
 		}
@@ -834,9 +834,9 @@ func run_ssh(ssh_args, server_args, found_extra_args []string, ssh_config_channe
 		if err = ensure_master(); err != nil {
 			return 1, err
 		}
-		protocol, listen_on, found := strings.Cut(os.Getenv("KITTY_LISTEN_ON"), ":")
+		protocol, listen_on, found := strings.Cut(os.Getenv("MIST_LISTEN_ON"), ":")
 		if !found {
-			return 1, fmt.Errorf("Invalid KITTY_LISTEN_ON: %#v", os.Getenv("KITTY_LISTEN_ON"))
+			return 1, fmt.Errorf("Invalid MIST_LISTEN_ON: %#v", os.Getenv("MIST_LISTEN_ON"))
 		}
 		if protocol == "unix" && strings.HasPrefix(listen_on, "@") {
 			return 1, fmt.Errorf("Cannot forward kitty remote control socket when an abstract UNIX socket (%s) is used, due to limitations in OpenSSH. Use either a path based one or a TCP socket", listen_on)
@@ -1052,7 +1052,7 @@ func main(cmd *cli.Command, o *Options, args []string) (rc int, err error) {
 	defer cancel()
 	ssh_config_channel := ReadSSHConfig(ctx, ssh_args, server_args[0])
 
-	if os.Getenv("KITTY_WINDOW_ID") == "" || os.Getenv("KITTY_PID") == "" {
+	if os.Getenv("MIST_WINDOW_ID") == "" || os.Getenv("MIST_PID") == "" {
 		return 1, fmt.Errorf("The SSH kitten is meant to run inside a kitty window")
 	}
 	if !tty.IsTerminal(os.Stdin.Fd()) {

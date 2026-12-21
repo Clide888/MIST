@@ -227,7 +227,7 @@ def load_config(*paths: str, overrides: Iterable[str] | None = None, accumulate_
 
 
 def serialize_color_options(opts: Options) -> list[str]:
-    # The lines of kitty.conf for the colors of the options, as they are now,
+    # The lines of mist.conf for the colors of the options, as they are now,
     # with the transparent background colors and the background image options,
     # all of which can be changed without reloading the config, by set-colors
     # --configured or by an automatic color theme. The background image is
@@ -280,7 +280,7 @@ def effective_config_dir() -> str:
 
 def configured_background_image_path() -> str:
     # Where the configured background image set by remote control is stored,
-    # as kitty gets only its data, so that the effective config can name it,
+    # as mist gets only its data, so that the effective config can name it,
     # see Boss.set_background_image()
     return os.path.join(effective_config_dir(), f'{os.getpid()}-background.png')
 
@@ -307,7 +307,7 @@ def write_private_file_atomically(dest: str, data: bytes) -> None:
 def store_effective_config() -> tuple[str, str]:
     # Store the lines of the config that was loaded, followed by those of the
     # colors as they are now, which override them, so that kittens reading it
-    # get the colors kitty uses. Called when the config is loaded and when the
+    # get the colors mist uses. Called when the config is loaded and when the
     # configured colors change, see patch_colors().
     import os
     import stat
@@ -328,8 +328,8 @@ def store_effective_config() -> tuple[str, str]:
             os.replace(tf.name, path)
     except OSError as err:
         # effective config is used by some kittens to read the config of the
-        # current kitty instance. If missing they fallback to parsing
-        # kitty.conf so ignore the error which would prevent kitty from
+        # current mist instance. If missing they fallback to parsing
+        # mist.conf so ignore the error which would prevent mist from
         # starting.
         msg = f'Failed to store effective config with error: {err}'
         log_error(msg)

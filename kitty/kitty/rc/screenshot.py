@@ -31,17 +31,17 @@ class Screenshot(RemoteCommand):
     protocol_spec = __doc__ = """
     match/str: The window to screenshot
     match_tab/str: The tab to screenshot
-    output_path/str: Path to save the PNG image to, on the computer kitty is running on. Empty to return the image data instead.
+    output_path/str: Path to save the PNG image to, on the computer mist is running on. Empty to return the image data instead.
     """
 
-    short_desc = 'Take a screenshot of a kitty OS window, tab or window'
+    short_desc = 'Take a screenshot of a mist OS window, tab or window'
     desc = (
-        'Take a screenshot, as a PNG image, of an entire kitty OS window. Restrict the screenshot to a single'
-        ' kitty window or tab with :option:`--match`/:option:`--match-tab`. The specified window/tab must be'
+        'Take a screenshot, as a PNG image, of an entire mist OS window. Restrict the screenshot to a single'
+        ' mist window or tab with :option:`--match`/:option:`--match-tab`. The specified window/tab must be'
         ' currently visible, i.e. it must be in the active tab of its OS window and, in the case of a window,'
         ' not hidden behind another window by the layout, otherwise this command will fail.\n\n'
-        'By default, the PNG image data is written to STDOUT. If instead a file path is specified, kitty itself'
-        ' (rather than this :program:`kitten` process) saves the screenshot to that path. Since kitty and the'
+        'By default, the PNG image data is written to STDOUT. If instead a file path is specified, mist itself'
+        ' (rather than this :program:`kitten` process) saves the screenshot to that path. Since mist and the'
         ' kitten are typically running on the same computer, this avoids copying the (potentially large)'
         ' image data over the possibly slow remote control transport.'
     )

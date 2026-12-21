@@ -56,14 +56,14 @@ colors, the files are highlighted again in the other scheme.
 
 opt(
     'scrollbar',
-    'kitty',
-    choices=('kitty', 'yes', 'no'),
+    'mist',
+    choices=('mist', 'yes', 'no'),
     long_text="""
 Show a scrollbar at the right edge of the window, drawn with the
 :doc:`graphics protocol </graphics-protocol>`, that looks and behaves like the
-scrollbar of kitty windows. Its appearance and behavior are controlled by the
-:opt:`scrollbar <kitty.scrollbar>` options in :file:`kitty.conf`.
-A value of :code:`kitty` means show the scrollbar when :opt:`kitty.scrollbar`
+scrollbar of mist windows. Its appearance and behavior are controlled by the
+:opt:`scrollbar <kitty.scrollbar>` options in :file:`mist.conf`.
+A value of :code:`mist` means show the scrollbar when :opt:`kitty.scrollbar`
 says to, with the view being scrolled meaning that it is not at the end of the
 text. A value of :code:`yes` means always show it when the text does not fit in
 the window and :code:`no` means never show it.
@@ -128,7 +128,7 @@ When the row is below the top, a repeated search, such as with :kbd:`n` or
 :kbd:`N`, that is not from the match that was gone to, as it is no longer shown,
 starts after the line at the row, going forward, or before it, going backward,
 as in :program:`less`. As for any option, it can be set on the command line
-with :option:`--override <kitty +kitten pager --override>`, such as with
+with :option:`--override <mist +kitten pager --override>`, such as with
 :code:`-o jump_target=.5`.
 """,
 )
@@ -145,7 +145,7 @@ opt(
     long_text="""
 The style of the segments of the status line, the name of the text, its
 position and the key of the help, as for the :opt:`tab_bar_style
-<kitty.tab_bar_style>` of kitty, can be one of:
+<kitty.tab_bar_style>` of mist, can be one of:
 
 :code:`powerline`
     The segments are a continuous line with "fancy" separators. (See also
@@ -159,7 +159,7 @@ position and the key of the help, as for the :opt:`tab_bar_style
 :code:`slant`
     The segments look like the tabs in a physical file.
 
-The separators are drawn by kitty itself, they do not need a font that has them.
+The separators are drawn by mist itself, they do not need a font that has them.
 """,
 )
 
@@ -170,7 +170,7 @@ opt(
     long_text="""
 The separators of the segments of the status line with :code:`powerline` as
 the :opt:`status_style <kitten-pager.status_style>`, as for the
-:opt:`tab_powerline_style <kitty.tab_powerline_style>` of kitty, can be one of:
+:opt:`tab_powerline_style <kitty.tab_powerline_style>` of mist, can be one of:
 :code:`angled`, :code:`slanted`, :code:`round`.
 """,
 )
@@ -181,7 +181,7 @@ opt(
     long_text="""
 How each segment of the status line fades into the background with
 :code:`fade` as the :opt:`status_style <kitten-pager.status_style>`, as for
-the :opt:`tab_fade <kitty.tab_fade>` of kitty. Each number, from zero to one,
+the :opt:`tab_fade <kitty.tab_fade>` of mist. Each number, from zero to one,
 is how much of the color of the segment is in a cell at its edges, starting
 with the outermost. The number of numbers is the number of cells at each edge.
 """,
@@ -193,7 +193,7 @@ opt(
     long_text="""
 The separator between the segments of the status line with :code:`separator`
 as the :opt:`status_style <kitten-pager.status_style>`, as for the
-:opt:`tab_separator <kitty.tab_separator>` of kitty. Surround it with quotes
+:opt:`tab_separator <kitty.tab_separator>` of mist. Surround it with quotes
 to have spaces at its edges.
 """,
 )
@@ -205,14 +205,14 @@ agr(
     'Colors',
     """
 The colors can be any color name, or :code:`#rrggbb`, or similar, as in
-:file:`kitty.conf`, or a number from 0 to 255, for that color of the 256 color
+:file:`mist.conf`, or a number from 0 to 255, for that color of the 256 color
 palette of the terminal, so that it suits the colors of the terminal. The
 options prefixed with :code:`dark_` are used when the colors of the terminal are
 dark, the others when they are light. When the terminal switches between light
 and dark colors, the colors change with it.
 
 Most colors can also be :code:`auto`, the default, for colors that follow those
-of the terminal, which it is asked for, or the settings of :file:`kitty.conf`,
+of the terminal, which it is asked for, or the settings of :file:`mist.conf`,
 as each option says. A foreground of :code:`auto` is whichever of the
 foreground or background of the terminal, black or white, is readable on its
 background, in that order.
@@ -288,7 +288,7 @@ color_opt(
     auto=True,
     long_text="""
 The color of the underline of the hyperlink under the mouse. With :code:`auto`,
-it is :opt:`url_color <kitty.url_color>` of :file:`kitty.conf`.
+it is :opt:`url_color <kitty.url_color>` of :file:`mist.conf`.
 """,
 )
 color_opt(
@@ -319,8 +319,8 @@ color_opt(
     long_text="""
 The colors of the handle and the track of the scrollbar. With :code:`auto`, they
 are :opt:`scrollbar_handle_color <kitty.scrollbar_handle_color>` and
-:opt:`scrollbar_track_color <kitty.scrollbar_track_color>` of :file:`kitty.conf`.
-Their opacity is that of :file:`kitty.conf`.
+:opt:`scrollbar_track_color <kitty.scrollbar_track_color>` of :file:`mist.conf`.
+Their opacity is that of :file:`mist.conf`.
 """,
 )
 color_opt('scrollbar_track_color', 'auto', auto=True)
@@ -330,7 +330,7 @@ color_opt(
     auto=True,
     long_text="""
 The colors of the name of the text, at the left of the status line. When both
-are :code:`auto`, they are the colors of the active tab of the tab bar of kitty,
+are :code:`auto`, they are the colors of the active tab of the tab bar of mist,
 :opt:`active_tab_foreground and active_tab_background
 <kitty.active_tab_foreground>`, so that the status line looks like the tab bar.
 In terminals that do not report those colors, a background of :code:`auto` is
@@ -347,7 +347,7 @@ color_opt(
     long_text="""
 The colors of the position in the text, after its name, and of the key of the
 help, at the right of the status line. When both are :code:`auto`, they are
-the colors of the inactive tabs of the tab bar of kitty,
+the colors of the inactive tabs of the tab bar of mist,
 :opt:`inactive_tab_foreground and inactive_tab_background
 <kitty.active_tab_foreground>`. In terminals that do not report those
 colors, a background of :code:`auto` is the foreground of the terminal mixed
@@ -374,10 +374,10 @@ agr(
     'mouse',
     'Mouse actions',
     """
-Map mouse buttons to actions, as :ref:`mouse_map <conf-kitty-mouse.mousemap>` does in :file:`kitty.conf`,
+Map mouse buttons to actions, as :ref:`mouse_map <conf-mist-mouse.mousemap>` does in :file:`mist.conf`,
 without its modes. The text selected is copied to the primary selection, and
 also to the clipboard if :opt:`copy_on_select <kitty.copy_on_select>` is set to
-:code:`clipboard` in :file:`kitty.conf`, as kitty does.
+:code:`clipboard` in :file:`mist.conf`, as mist does.
 """,
 )
 
@@ -429,7 +429,7 @@ map(
     long_text="""
 Show the end of the text, and keep showing it as it grows, as :program:`tail -f`
 does, until a key is pressed, :kbd:`ctrl+c` to only stop following. A file is
-read for more data, as with :option:`--follow <kitty +kitten pager --follow>`.
+read for more data, as with :option:`--follow <mist +kitten pager --follow>`.
 """,
 )
 
@@ -575,7 +575,7 @@ map(
 Move a cursor in the text with the keys of vim, to select text from it with
 :kbd:`v` or :kbd:`V`, see :ref:`pager_cursor_mode`. The cursor starts where
 the cursor of the screen the text came from is, if it is shown, see
-:option:`--cursor-line <kitty +kitten pager --cursor-line>`.
+:option:`--cursor-line <mist +kitten pager --cursor-line>`.
 """,
 )
 map(
@@ -614,7 +614,7 @@ map(
     'save --allow-fallback=shifted,ascii s save',
     long_text="""
 Type the path of a file that does not exist, to save the text read to it, with
-its formatting. When showing the scrollback of a kitty window, the data of the
+its formatting. When showing the scrollback of a mist window, the data of the
 images in it is saved too, so that the file shows them when written to the
 terminal, with :code:`cat` for instance.
 """,
@@ -652,14 +652,14 @@ OPTIONS = partial(
 default=pager
 choices=pager,scrollback
 The role the pager is used for. The default is a standard less like pager. With
-:code:`scrollback`, as the :opt:`scrollback_pager` of kitty, it also shows the
+:code:`scrollback`, as the :opt:`scrollback_pager` of mist, it also shows the
 images in the scrollback.
 
 
 --title
 The name of the input, shown in the status line, and as the title of the
 window, instead of the name of its file, or :code:`STDIN`. As the
-:opt:`scrollback_pager` of kitty, it is the title of the window of the
+:opt:`scrollback_pager` of mist, it is the title of the window of the
 scrollback, followed by :code:`(history)`, for instance.
 
 
@@ -747,7 +747,7 @@ as the CURSOR_COLUMN of :opt:`scrollback_pager`.
 
 --wrap-markers
 type=bool-set
-The input has the markers that kitty adds at the end of every row of the
+The input has the markers that mist adds at the end of every row of the
 screen, as with :option:`launch --stdin-add-line-wrap-markers`, so that the rows
 that the screen wrapped are joined and wrapped again at the width of the
 window.
@@ -773,7 +773,7 @@ it has been read. Text that is followed is never highlighted. The colors are set
 The command to open hyperlinks with when they are clicked. The URL is added as
 the last argument. By default, the terminal is asked to open them, as if they
 were clicked on in the terminal, using the :doc:`protocol to open URLs
-</open-url-protocol>`. kitty then opens them in the same way as other
+</open-url-protocol>`. mist then opens them in the same way as other
 hyperlinks, respecting :opt:`allow_hyperlinks` and its :doc:`open actions
 </open_actions>`, on the computer it runs on, even when the pager runs on
 another one over SSH. Links are not opened in terminals that do not support

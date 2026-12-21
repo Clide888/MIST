@@ -54,7 +54,7 @@ def panel_kitten_options_spec() -> str:
 
 def parse_panel_args(args: list[str], track_seen_options: dict[str, Any] | None = None) -> tuple[PanelCLIOptions, list[str]]:
     return parse_args(
-        args, panel_kitten_options_spec, usage, help_text, 'kitty +kitten panel', result_class=PanelCLIOptions, track_seen_options=track_seen_options
+        args, panel_kitten_options_spec, usage, help_text, 'mist +kitten panel', result_class=PanelCLIOptions, track_seen_options=track_seen_options
     )
 
 
@@ -169,7 +169,7 @@ def have_config_files_been_updated(config_files: Iterable[str]) -> bool:
 def window_for_command(cmd: list[str], environ: Mapping[str, str], launch_type: str, cwd: str = '') -> 'SpecialWindowInstance':
     # The command is requested by the user via a separate invocation of the
     # panel kitten, so it is passed to the launch wrapper, without a source
-    # window, since it is not run from any window in this kitty instance. The
+    # window, since it is not run from any window in this mist instance. The
     # environment and working directory are those of the invocation, with the
     # environment cleaned up as for other single instance commands.
     from kitty.child import process_env
@@ -180,7 +180,7 @@ def window_for_command(cmd: list[str], environ: Mapping[str, str], launch_type: 
 
 
 def run_in_existing_panel(boss: BossType, cmd: list[str], environ: Mapping[str, str], cwd: str) -> None:
-    # Aera: one terminal session per application window. A command requested
+    # Mist: one terminal session per application window. A command requested
     # for an already running panel cannot be added to it, so a new panel
     # window is created to host it instead.
     lsc = layer_shell_config(args)
@@ -225,7 +225,7 @@ def handle_single_instance_command(
         boss.os_window_death_actions[os_window_id] = partial(boss.notify_on_os_window_death, notify_on_os_window_death)
     tm = boss.os_window_map[os_window_id]
     # Without a command run the shell, as a panel started without single
-    # instance does. Not kitty's run-shell kitten, so that the launch wrapper
+    # instance does. Not mist's run-shell kitten, so that the launch wrapper
     # sees the actual shell.
     tm.new_tab(window_for_command(items or resolved_shell(get_options()), environ, 'os-window', cwd))
 
@@ -244,7 +244,7 @@ def actual_main(sys_args: list[str]) -> None:
     global args
     args, items = parse_panel_args(sys_args[1:])
     have_config_files_been_updated(args.config)
-    sys.argv = ['kitty']
+    sys.argv = ['mist']
     if args.debug_rendering:
         sys.argv.append('--debug-rendering')
     if args.debug_input:

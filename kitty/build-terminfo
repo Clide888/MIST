@@ -16,9 +16,9 @@ def compile_terminfo(base):
         if proc.returncode != 0:
             sys.stderr.buffer.write(proc.stderr)
             raise SystemExit(proc.returncode)
-        tfiles = glob.glob(os.path.join(tdir, '*', 'xterm-kitty'))
+        tfiles = glob.glob(os.path.join(tdir, '*', 'xterm-mist'))
         if not tfiles:
-            raise SystemExit('tic failed to output the compiled kitty terminfo file')
+            raise SystemExit('tic failed to output the compiled mist terminfo file')
 
         tfile = tfiles[0]
         directory, xterm_kitty = os.path.split(tfile)

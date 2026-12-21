@@ -266,6 +266,71 @@ convert_from_opts_cursor_trail_color(PyObject *py_opts, Options *opts) {
 }
 
 static void
+convert_from_python_typing_animation(PyObject *val, Options *opts) {
+    opts->typing_animation = PyObject_IsTrue(val);
+}
+
+static void
+convert_from_opts_typing_animation(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "typing_animation");
+    if (ret == NULL) return;
+    convert_from_python_typing_animation(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_typing_animation_duration(PyObject *val, Options *opts) {
+    opts->typing_animation_duration = PyFloat_AsFloat(val);
+}
+
+static void
+convert_from_opts_typing_animation_duration(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "typing_animation_duration");
+    if (ret == NULL) return;
+    convert_from_python_typing_animation_duration(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_typing_animation_intensity(PyObject *val, Options *opts) {
+    opts->typing_animation_intensity = PyFloat_AsFloat(val);
+}
+
+static void
+convert_from_opts_typing_animation_intensity(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "typing_animation_intensity");
+    if (ret == NULL) return;
+    convert_from_python_typing_animation_intensity(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_cursor_motion_fade(PyObject *val, Options *opts) {
+    opts->cursor_motion_fade = PyObject_IsTrue(val);
+}
+
+static void
+convert_from_opts_cursor_motion_fade(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "cursor_motion_fade");
+    if (ret == NULL) return;
+    convert_from_python_cursor_motion_fade(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_cursor_motion_fade_duration(PyObject *val, Options *opts) {
+    opts->cursor_motion_fade_duration = PyFloat_AsFloat(val);
+}
+
+static void
+convert_from_opts_cursor_motion_fade_duration(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "cursor_motion_fade_duration");
+    if (ret == NULL) return;
+    convert_from_python_cursor_motion_fade_duration(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
 convert_from_python_scrollbar(PyObject *val, Options *opts) {
     opts->scrollbar = scrollbar(val);
 }
@@ -1059,6 +1124,71 @@ convert_from_opts_fluid_resize_smoothing(PyObject *py_opts, Options *opts) {
 }
 
 static void
+convert_from_python_enabled(PyObject *val, Options *opts) {
+    opts->enabled = PyObject_IsTrue(val);
+}
+
+static void
+convert_from_opts_enabled(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "enabled");
+    if (ret == NULL) return;
+    convert_from_python_enabled(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_reference_width(PyObject *val, Options *opts) {
+    opts->reference_width = PyLong_AsLong(val);
+}
+
+static void
+convert_from_opts_reference_width(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "reference_width");
+    if (ret == NULL) return;
+    convert_from_python_reference_width(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_minimum_scale(PyObject *val, Options *opts) {
+    opts->minimum_scale = PyFloat_AsFloat(val);
+}
+
+static void
+convert_from_opts_minimum_scale(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "minimum_scale");
+    if (ret == NULL) return;
+    convert_from_python_minimum_scale(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_maximum_scale(PyObject *val, Options *opts) {
+    opts->maximum_scale = PyFloat_AsFloat(val);
+}
+
+static void
+convert_from_opts_maximum_scale(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "maximum_scale");
+    if (ret == NULL) return;
+    convert_from_python_maximum_scale(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
+convert_from_python_transition_duration(PyObject *val, Options *opts) {
+    opts->transition_duration = PyLong_AsLong(val);
+}
+
+static void
+convert_from_opts_transition_duration(PyObject *py_opts, Options *opts) {
+    PyObject *ret = PyObject_GetAttrString(py_opts, "transition_duration");
+    if (ret == NULL) return;
+    convert_from_python_transition_duration(ret, opts);
+    Py_DECREF(ret);
+}
+
+static void
 convert_from_python_confirm_quit_on_logout(PyObject *val, Options *opts) {
     opts->confirm_quit_on_logout = PyObject_IsTrue(val);
 }
@@ -1659,6 +1789,16 @@ convert_opts_from_python_opts(PyObject *py_opts, Options *opts) {
     if (PyErr_Occurred()) return false;
     convert_from_opts_cursor_trail_color(py_opts, opts);
     if (PyErr_Occurred()) return false;
+    convert_from_opts_typing_animation(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_typing_animation_duration(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_typing_animation_intensity(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_cursor_motion_fade(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_cursor_motion_fade_duration(py_opts, opts);
+    if (PyErr_Occurred()) return false;
     convert_from_opts_scrollbar(py_opts, opts);
     if (PyErr_Occurred()) return false;
     convert_from_opts_scrollbar_interactive(py_opts, opts);
@@ -1780,6 +1920,16 @@ convert_opts_from_python_opts(PyObject *py_opts, Options *opts) {
     convert_from_opts_fluid_resize(py_opts, opts);
     if (PyErr_Occurred()) return false;
     convert_from_opts_fluid_resize_smoothing(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_enabled(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_reference_width(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_minimum_scale(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_maximum_scale(py_opts, opts);
+    if (PyErr_Occurred()) return false;
+    convert_from_opts_transition_duration(py_opts, opts);
     if (PyErr_Occurred()) return false;
     convert_from_opts_confirm_quit_on_logout(py_opts, opts);
     if (PyErr_Occurred()) return false;

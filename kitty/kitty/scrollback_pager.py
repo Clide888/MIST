@@ -41,7 +41,7 @@ def kitten_args_start(cmd: Sequence[str]) -> int:
     exe = os.path.basename(cmd[0])
     if exe == 'kitten' and cmd[1:2] == ['pager']:
         return 2
-    if exe == 'kitty' and list(cmd[1:3]) == ['+kitten', 'pager']:
+    if exe == 'mist' and list(cmd[1:3]) == ['+kitten', 'pager']:
         return 3
     return 0
 
@@ -78,7 +78,7 @@ def resolve_scrollback_pager(cmd: Sequence[str]) -> ScrollbackPager:
     if not os.path.isabs(exe):
         if exe == 'kitten':
             resolved = kitten_exe()
-        elif exe == 'kitty':
+        elif exe == 'mist':
             resolved = kitty_exe()
         else:
             resolved = which(exe) or ''

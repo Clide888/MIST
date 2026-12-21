@@ -1,4 +1,4 @@
-#!./kitty/launcher/kitty +launch
+#!./kitty/launcher/mist +launch
 # License: GPLv3 Copyright: 2026, Kovid Goyal <kovid at kovidgoyal.net>
 
 import glob
@@ -371,14 +371,14 @@ def do_one(which: str) -> None:
     m = metadata.get(which) or {}
     cmd = m.get('cmd', ['nvim', '-R', '+1', self])
     os.makedirs(destdir, exist_ok=True)
-    os.environ.pop('KITTY_PUBLIC_KEY', None)
+    os.environ.pop('MIST_PUBLIC_KEY', None)
     session = m.get('session', '').format(self=self)
 
     with tempfile.NamedTemporaryFile(mode='w', suffix='.conf', delete=False, prefix='sway-demo-') as f:
         f.write(SWAY_CONFIG)
         config_file = f.name
 
-    kitty_socket_path = f'@kitty-custom-shader-demo-{os.getpid()}'
+    kitty_socket_path = f'@mist-custom-shader-demo-{os.getpid()}'
 
     try:
         sway_proc, wayland_display, ipc_socket = start_sway(config_file)
@@ -393,7 +393,7 @@ def do_one(which: str) -> None:
         glfw_wayland_inject_init(glfw_path('wayland'), wayland_display)
         try:
             kcmd = [
-                'kitty',
+                'mist',
                 '--start-as=fullscreen',
                 '--config=NONE',
                 '-o',

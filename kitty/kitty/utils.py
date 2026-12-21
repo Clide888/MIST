@@ -1033,7 +1033,7 @@ def get_all_processes() -> Iterable[int]:
 def is_kitty_gui_cmdline(*cmd: str) -> bool:
     if not cmd:
         return False
-    if os.path.basename(cmd[0]) != 'kitty':
+    if os.path.basename(cmd[0]) != 'mist':
         return False
     if len(cmd) == 1:
         return True
@@ -1250,7 +1250,7 @@ def cmdline_for_hold(cmd: Sequence[str] = (), opts: Optional['Options'] = None) 
     import shlex
 
     shell = shlex.join(resolved_shell(opts))
-    return [kitten_exe(), 'run-shell', f'--shell={shell}', f'--shell-integration={ksi}', '--env=KITTY_HOLD=1'] + list(cmd)
+    return [kitten_exe(), 'run-shell', f'--shell={shell}', f'--shell-integration={ksi}', '--env=MIST_HOLD=1'] + list(cmd)
 
 
 def safe_mtime(path: str) -> float | None:

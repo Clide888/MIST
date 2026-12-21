@@ -26,7 +26,7 @@ func send_text_escape_code(p broadcast_payload) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "\x1bP@kitty-cmd" + string(data) + "\x1b\\", nil
+	return "\x1bP@mist-cmd" + string(data) + "\x1b\\", nil
 }
 
 func session_escape_code(p broadcast_payload, start bool) (string, error) {

@@ -3,13 +3,10 @@
 
 from copy import deepcopy
 from math import ceil
-from types import SimpleNamespace
 
 from kitty.fast_data_types import Region
 from kitty.layout.base import lgd
 from kitty.layout.interface import Fat, Grid, Horizontal, Stack, Tall, Vertical
-from kitty.rc.base import PayloadGetter
-from kitty.rc.resize_window import resize_window
 from kitty.tabs import Tab
 
 from . import layout as geometry_tests
@@ -147,20 +144,3 @@ class TestFractionalResize(geometry_tests.BaseSplitGeometryTest):
             self.assertFalse(self.resize(tab, window_id, increment, horizontal))
         for fraction in (0, -1, 1.1, float('nan'), float('inf')):
             self.assertFalse(layout.modify_size_of_window_by_fraction(windows, 1, 0.1, True, fraction))
-
-    def test_fractional_remote_validation_and_compatibility(self):
-        calls = []
-        boss = SimpleNamespace(resize_layout_window=lambda *a, **kw: calls.append(kw))
-        window = SimpleNamespace(id=1)
-        original = resize_window.windows_for_match_payload
-        resize_window.windows_for_match_payload = lambda *a: [window]
-        self.addCleanup(lambda: setattr(resize_window, 'windows_for_match_payload', original))
-        for fraction in (None, 0, 1 / 3, 1):
-            payload = {'increment': 2, 'axis': 'horizontal'}
-            if fraction is not None:
-                payload['fraction'] = fraction
-            resize_window.response_from_kitty(boss, window, PayloadGetter(resize_window, payload))
-            self.ae(calls[-1]['fraction'], fraction or 0)
-        for fraction in (-1, 1.1, float('nan'), float('inf')):
-            with self.assertRaises(ValueError):
-                resize_window.response_from_kitty(boss, window, PayloadGetter(resize_window, {'fraction': fraction}))

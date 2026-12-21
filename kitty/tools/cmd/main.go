@@ -25,7 +25,7 @@ func KittenMain(args ...string) int {
 		return ssh.RunSSHAskpass()
 	}
 	root := cli.NewRootCommand()
-	root.ShortDescription = "Fast, statically compiled implementations of various kittens (command line tools for use with kitty)"
+	root.ShortDescription = "Fast, statically compiled implementations of various kittens (command line tools for use with mist)"
 	root.HelpText = "kitten serves as a launcher for running individual kittens. Each kitten can be run as :code:`kitten command`. The list of available kittens is given below."
 	root.Usage = "command [command options] [command args]"
 	root.Run = func(cmd *cli.Command, args []string) (int, error) {
@@ -39,7 +39,7 @@ func KittenMain(args ...string) int {
 				exe = utils.Which(exe)
 			}
 			if err := unix.Exec(exe, append([]string{filepath.Base(exe), "+kitten"}, args...), os.Environ()); err != nil {
-				return 1, fmt.Errorf("failed to run python kitten: %s as could not run kitty executable, with error: %w", args[0], err)
+				return 1, fmt.Errorf("failed to run python kitten: %s as could not run mist executable, with error: %w", args[0], err)
 			}
 		}
 		return 1, fmt.Errorf(":yellow:`%s` is not a known kitten. Use --help to get a list of known kittens.", args[0])

@@ -168,7 +168,7 @@ run_embedded(RunData *run_data) {
     safe_snprintf(python_home_full, PATH_MAX, "%s/%s/python%s", run_data->exe_dir, python_relpath, PYVER);
     wchar_t python_home[PATH_MAX];
     canonicalize_path_wide(python_home_full, python_home, PATH_MAX);
-    bypy_initialize_interpreter(L"kitty", python_home, L"kitty_main", extensions_dir, run_data->cli_spec->original_argc, run_data->cli_spec->original_argv);
+    bypy_initialize_interpreter(L"mist", python_home, L"kitty_main", extensions_dir, run_data->cli_spec->original_argc, run_data->cli_spec->original_argv);
     if (!set_kitty_run_data(run_data, false, extensions_dir)) return 1;
     set_sys_bool("frozen", true);
     return bypy_run_interpreter();
@@ -282,11 +282,11 @@ read_exe_path(char *exe, size_t buf_sz) {
     char *token = strtok(buf, ":");
     while (token != NULL) {
         char q[PATH_MAX + 1] = {0};
-        safe_snprintf(q, PATH_MAX, "%s/kitty", token);
+        safe_snprintf(q, PATH_MAX, "%s/mist", token);
         if (safe_realpath(q, exe, buf_sz)) return true;
         token = strtok(NULL, ":");
     }
-    fprintf(stderr, "kitty not found in PATH aborting\n");
+    fprintf(stderr, "mist not found in PATH aborting\n");
     return false;
 }
 
@@ -370,7 +370,7 @@ exec_kitten(int argc, char *argv[], char *exe_dir) {
 
 static bool
 parse_and_check_kitty_cli(CLISpec *cli_spec, int argc, char **argv) {
-    parse_cli_for_kitty(cli_spec, argc, argv);
+    parse_cli_for_mist(cli_spec, argc, argv);
     if (cli_spec->errmsg) {
         fprintf(stderr, "%s\n", cli_spec->errmsg);
 #ifdef __APPLE__
@@ -434,9 +434,9 @@ handle_fast_commandline(CLISpec *cli_spec, const char *instance_group_prefix, in
     if (get_bool_cli_val(cli_spec, "help")) return;
     if (get_bool_cli_val(cli_spec, "version")) {
         if (isatty(STDOUT_FILENO)) {
-            printf("\x1b[3mkitty\x1b[23m \x1b[32m%s\x1b[39m created by \x1b[1;34mKovid Goyal\x1b[22;39m\n", KITTY_VERSION);
+            printf("\x1b[3mmist\x1b[23m \x1b[32m%s\x1b[39m (My Incredibly shitty terminal)\n", KITTY_VERSION);
         } else {
-            printf("kitty %s created by Kovid Goyal\n", KITTY_VERSION);
+            printf("mist %s (My Incredibly shitty terminal)\n", KITTY_VERSION);
         }
         exit(0);
     }
@@ -444,9 +444,9 @@ handle_fast_commandline(CLISpec *cli_spec, const char *instance_group_prefix, in
 #ifdef __APPLE__
     char pid_str[32];
     snprintf(pid_str, sizeof(pid_str), "%d", getpid());
-    const char *ekfd = getenv("KITTY_EXEC_FOR_DETACH");
-    bool is_exec_for_detach = ekfd && strcmp(getenv("KITTY_EXEC_FOR_DETACH"), pid_str) == 0;
-    if (is_exec_for_detach) unsetenv("KITTY_EXEC_FOR_DETACH");
+    const char *ekfd = getenv("MIST_EXEC_FOR_DETACH");
+    bool is_exec_for_detach = ekfd && strcmp(getenv("MIST_EXEC_FOR_DETACH"), pid_str) == 0;
+    if (is_exec_for_detach) unsetenv("MIST_EXEC_FOR_DETACH");
 #else
     bool is_exec_for_detach = false;
 #endif
@@ -503,7 +503,7 @@ handle_fast_commandline(CLISpec *cli_spec, const char *instance_group_prefix, in
             // in this case we havent yet loaded any major Cocoa libraries but
             // in Tahoe 26.2 Apple broke that as well. So now just exec() on --detach
             snprintf(pid_str, sizeof(pid_str), "%d", getpid());
-            setenv("KITTY_EXEC_FOR_DETACH", pid_str, 1);
+            setenv("MIST_EXEC_FOR_DETACH", pid_str, 1);
             char exe_path[PATH_MAX] = {0};
             read_exe_path(exe_path, PATH_MAX);
             execv(exe_path, full_argv);
@@ -512,7 +512,7 @@ handle_fast_commandline(CLISpec *cli_spec, const char *instance_group_prefix, in
 #endif
         }
     }
-    unsetenv("KITTY_SI_DATA");
+    unsetenv("MIST_SI_DATA");
     if (get_bool_cli_val(cli_spec, "single_instance")) {
         char igbuf[256];
         opts.wait_for_single_instance_window_close = get_bool_cli_val(cli_spec, "wait_for_single_instance_window_close");

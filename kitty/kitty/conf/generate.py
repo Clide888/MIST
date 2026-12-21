@@ -572,7 +572,7 @@ go_mouse_buttons = {
     'left': 'LEFT_MOUSE_BUTTON',
     'middle': 'MIDDLE_MOUSE_BUTTON',
     'right': 'RIGHT_MOUSE_BUTTON',
-    # numbered as in kitty.conf, where b2 is the right button and b3 the middle one
+    # numbered as in mist.conf, where b2 is the right button and b3 the middle one
     'b1': 'LEFT_MOUSE_BUTTON',
     'b2': 'RIGHT_MOUSE_BUTTON',
     'b3': 'MIDDLE_MOUSE_BUTTON',
@@ -823,7 +823,7 @@ def gen_go_code(defn: Definition) -> str:
 
 def main() -> None:
     # To use run it as:
-    # kitty +runpy 'from kitty.conf.generate import main; main()' /path/to/kitten/file.py
+    # mist +runpy 'from kitty.conf.generate import main; main()' /path/to/kitten/file.py
     import importlib
     import sys
 

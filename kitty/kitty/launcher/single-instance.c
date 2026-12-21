@@ -128,7 +128,7 @@ set_single_instance_socket(int fd) {
     if (listen(fd, 5) != 0) fail_on_errno("Failed to listen on single instance socket");
     char buf[256];
     snprintf(buf, sizeof(buf), "%d", fd);
-    setenv("KITTY_SI_DATA", buf, 1);
+    setenv("MIST_SI_DATA", buf, 1);
 }
 
 typedef struct membuf {

@@ -83,10 +83,10 @@ def basic_shell_env(home_dir):
     ans = {
         'PATH': os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'),
         'HOME': home_dir,
-        'TERM': 'xterm-kitty',
+        'TERM': 'xterm-mist',
         'TERMINFO': terminfo_dir,
-        'KITTY_SHELL_INTEGRATION': 'enabled',
-        'KITTY_INSTALLATION_DIR': kitty_base_dir,
+        'MIST_SHELL_INTEGRATION': 'enabled',
+        'MIST_INSTALLATION_DIR': kitty_base_dir,
         'BASH_SILENCE_DEPRECATION_WARNING': '1',
         'PYTHONDONTWRITEBYTECODE': '1',
         'WEZTERM_SHELL_SKIP_ALL': '1',  # dont fail if WezTerm's system wide, default on (why?) shell integration is installed
@@ -118,8 +118,8 @@ def safe_env_for_running_shell(argv, home_dir, rc='', shell='zsh', with_kitten=F
             ans['KITTY_RUNNING_BASH_INTEGRATION_TEST'] = bashrc
         else:
             setup_bash_env(ans, argv)
-            ans['KITTY_BASH_INJECT'] += ' posix'
-            ans['KITTY_BASH_POSIX_ENV'] = bashrc
+            ans['MIST_BASH_INJECT'] += ' posix'
+            ans['MIST_BASH_POSIX_ENV'] = bashrc
         with open(bashrc, 'w') as f:
             # ensure LINES and COLUMNS are kept up to date
             print('shopt -s checkwinsize', file=f)
@@ -209,7 +209,7 @@ class ShellIntegration(BaseTest):
         if self.with_kitten:
             return
         integration_script = os.path.join(shell_integration_dir, 'bash', 'kitty.bash')
-        command = 'PS0=original; source "$KITTY_BASH_INTEGRATION"; _ksi_prompt_command; printf %s "$PS0"'
+        command = 'PS0=original; source "$MIST_BASH_INTEGRATION"; _ksi_prompt_command; printf %s "$PS0"'
         common_options = 'enabled no-cursor no-cwd no-complete no-sudo'
         for options, has_command_hook in (
             ('no-title no-prompt-mark', False),
@@ -218,8 +218,8 @@ class ShellIntegration(BaseTest):
         ):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as home_dir:
                 env = basic_shell_env(home_dir)
-                env['KITTY_BASH_INTEGRATION'] = integration_script
-                env['KITTY_SHELL_INTEGRATION'] = f'{common_options} {options}'
+                env['MIST_BASH_INTEGRATION'] = integration_script
+                env['MIST_SHELL_INTEGRATION'] = f'{common_options} {options}'
                 cp = run_interactive_bash(command, env)
                 self.assertEqual(cp.returncode, 0, cp.stderr.decode())
                 self.assertEqual(cp.stdout.decode() != 'original', has_command_hook)
@@ -229,7 +229,7 @@ class ShellIntegration(BaseTest):
         if self.with_kitten:
             return
         integration_script = os.path.join(shell_integration_dir, 'bash', 'kitty.bash')
-        command = 'PS1="prompt> "; source "$KITTY_BASH_INTEGRATION"; _ksi_prompt_command; printf %s "${PS1@P}"'
+        command = 'PS1="prompt> "; source "$MIST_BASH_INTEGRATION"; _ksi_prompt_command; printf %s "${PS1@P}"'
         with tempfile.TemporaryDirectory() as home_dir:
             home_dir = os.path.realpath(home_dir)
             who = os.path.join(home_dir, 'who')
@@ -237,7 +237,7 @@ class ShellIntegration(BaseTest):
                 f.write("#!/bin/sh\nprintf '%s\\n' 'user pts/0 (192.0.2.1)'\n")
             os.chmod(who, 0o755)
             env = basic_shell_env(home_dir)
-            env['KITTY_BASH_INTEGRATION'] = integration_script
+            env['MIST_BASH_INTEGRATION'] = integration_script
             env['PATH'] = os.pathsep.join((home_dir, env['PATH']))
             cp = run_interactive_bash(command, env, cwd=home_dir)
             self.assertEqual(cp.returncode, 0, cp.stderr.decode())
@@ -247,15 +247,15 @@ class ShellIntegration(BaseTest):
     def test_bash_clone_path_dedup(self):
         if self.with_kitten:
             return
-        command = 'source "$KITTY_BASH_INTEGRATION"; printf %s "$PATH"'
+        command = 'source "$MIST_BASH_INTEGRATION"; printf %s "$PATH"'
         with tempfile.TemporaryDirectory() as home_dir:
             env = basic_shell_env(home_dir)
-            env['KITTY_BASH_INTEGRATION'] = os.path.join(shell_integration_dir, 'bash', 'kitty.bash')
-            env['KITTY_SHELL_INTEGRATION'] = 'enabled no-cursor no-title no-cwd no-complete no-sudo'
+            env['MIST_BASH_INTEGRATION'] = os.path.join(shell_integration_dir, 'bash', 'kitty.bash')
+            env['MIST_SHELL_INTEGRATION'] = 'enabled no-cursor no-title no-cwd no-complete no-sudo'
             # A PATH entry containing a space used to make the duplicate removal loop forever
             spaced = os.path.join(home_dir, 'my tools', 'bin')
             base = os.pathsep.join(dict.fromkeys(x for x in env['PATH'].split(os.pathsep) if x))
-            env['KITTY_IS_CLONE_LAUNCH'] = serialize_env('bash', {'PATH': os.pathsep.join((spaced, base, spaced, base))})
+            env['MIST_IS_CLONE_LAUNCH'] = serialize_env('bash', {'PATH': os.pathsep.join((spaced, base, spaced, base))})
             cp = run_interactive_bash(command, env, timeout=3)
         self.assertEqual(cp.returncode, 0, cp.stderr.decode())
         self.assertEqual(cp.stdout.decode(), os.pathsep.join((spaced, base)))
@@ -300,14 +300,14 @@ class ShellIntegration(BaseTest):
         # Run all cases in a single bash process for speed, printing the prompt
         # rendered without and with the integration's changes for each one.
         command = (
-            'x=1; source "$KITTY_BASH_INTEGRATION"; for p in '
+            'x=1; source "$MIST_BASH_INTEGRATION"; for p in '
             + ' '.join(shlex.quote(p) for p, _ in cases)
             + ('; do PS1=$p; printf "%s\\0" "${PS1@P}"; _ksi_prompt_command; printf "%s\\0" "${PS1@P}"; done')
         )
         with tempfile.TemporaryDirectory() as home_dir:
             env = basic_shell_env(home_dir)
-            env['KITTY_BASH_INTEGRATION'] = os.path.join(shell_integration_dir, 'bash', 'kitty.bash')
-            env['KITTY_SHELL_INTEGRATION'] = 'enabled no-cursor no-title no-cwd no-complete no-sudo'
+            env['MIST_BASH_INTEGRATION'] = os.path.join(shell_integration_dir, 'bash', 'kitty.bash')
+            env['MIST_SHELL_INTEGRATION'] = 'enabled no-cursor no-title no-cwd no-complete no-sudo'
             cp = run_interactive_bash(command, env)
         self.assertEqual(cp.returncode, 0, cp.stderr.decode())
         self.assertNotIn(b'not found', cp.stderr, cp.stderr.decode())
@@ -381,8 +381,8 @@ class ShellIntegration(BaseTest):
             (['-u', 'root', 'ls'], 'with_terminfo', '-u takes argument'),
             (['-u', 'root', '-v'], 'no_terminfo', '-u arg then -v'),
             (['--', '-v'], 'with_terminfo', '-- ends option processing'),
-            (['TERM=xterm-kitty', 'ls'], 'with_terminfo', 'env var before command'),
-            (['TERM=xterm-kitty', '-v', 'ls'], 'no_terminfo', 'env var before -v'),
+            (['TERM=xterm-mist', 'ls'], 'with_terminfo', 'env var before command'),
+            (['TERM=xterm-mist', '-v', 'ls'], 'no_terminfo', 'env var before -v'),
             (['-g', 'wheel', '-v'], 'no_terminfo', '-g takes argument'),
             (['-D', '/tmp', '-e'], 'no_terminfo', '-D takes argument'),
             (['-R', '/chroot', '-e'], 'no_terminfo', '-R takes argument'),
@@ -472,14 +472,14 @@ RPS1="{rps1}"
             self.assert_command(pty)
             env = pty.callbacks.clone_cmds[0].env
             self.ae(env.get('ES'), 'a\n b c\nd')
-        with self.run_shell(rc='PS1=XXX', extra_env={'KITTY_SI_RUN_COMMAND_AT_STARTUP': 'echo pre-start'}) as pty:
+        with self.run_shell(rc='PS1=XXX', extra_env={'MIST_SI_RUN_COMMAND_AT_STARTUP': 'echo pre-start'}) as pty:
             pty.wait_till(lambda: 'XXX' in pty.screen_contents())
             self.assertIn('pre-start', pty.screen_contents())
             self.assertTrue(pty.screen_contents().startswith('pre-start'))
         # Interrupting the startup command must not leave integration half
         # initialized. The marker is printed by the child itself so that we
         # know it is the foreground job when we send SIGINT.
-        with self.run_shell(rc='PS1=XXX', extra_env={'KITTY_SI_RUN_COMMAND_AT_STARTUP': "sh -c 'echo pre-start; exec sleep 100'"}) as pty:
+        with self.run_shell(rc='PS1=XXX', extra_env={'MIST_SI_RUN_COMMAND_AT_STARTUP': "sh -c 'echo pre-start; exec sleep 100'"}) as pty:
             pty.wait_till(lambda: 'pre-start' in pty.screen_contents())
             pty.write_to_child('\x03')
             pty.wait_till(lambda: 'XXX' in pty.screen_contents())
@@ -495,7 +495,7 @@ RPS1="{rps1}"
         completions_dir = os.path.join(kitty_base_dir, 'shell-integration', 'fish', 'vendor_completions.d')
         with self.run_shell(
             shell='fish',
-            extra_env={'KITTY_SI_RUN_COMMAND_AT_STARTUP': 'echo XXX'},
+            extra_env={'MIST_SI_RUN_COMMAND_AT_STARTUP': 'echo XXX'},
             rc=f'''
 set -g fish_greeting
 function fish_prompt; echo -n "{fish_prompt}"; end
@@ -684,7 +684,7 @@ PS1="{ps1}"
                 self.ae(ps1.splitlines()[-1] + 'echo $COLUMNS', str(pty.screen.line(pty.screen.cursor.y - 1 - len(ps1.splitlines()))))
                 self.assert_command(pty, 'echo $COLUMNS')
 
-        with self.run_shell(shell='bash', rc='PS1=XXX', extra_env={'KITTY_SI_RUN_COMMAND_AT_STARTUP': 'echo pre-start'}) as pty:
+        with self.run_shell(shell='bash', rc='PS1=XXX', extra_env={'MIST_SI_RUN_COMMAND_AT_STARTUP': 'echo pre-start'}) as pty:
             pty.wait_till(lambda: 'XXX' in pty.screen_contents())
             self.assertIn('pre-start', pty.screen_contents())
             self.assertTrue(pty.screen_contents().startswith('pre-start'))
@@ -694,9 +694,9 @@ PS1="{ps1}"
             ans = basic_shell_env(home_dir)
             # Prevent probing the bash binary for its system startup files
             if sys_files is None:
-                ans['KITTY_BASH_ETC_LOCATION'] = home_dir
+                ans['MIST_BASH_ETC_LOCATION'] = home_dir
             else:
-                ans['KITTY_BASH_SYS_PROFILE'], ans['KITTY_BASH_SYS_BASHRC'] = (os.path.join(home_dir, x) if x else '' for x in sys_files)
+                ans['MIST_BASH_SYS_PROFILE'], ans['MIST_BASH_SYS_BASHRC'] = (os.path.join(home_dir, x) if x else '' for x in sys_files)
             if not with_kitten:
                 setup_bash_env(ans, argv)
             for x in {'profile', 'bash.bashrc', 'sysprofile', 'sysbashrc', '.bash_profile', '.bash_login', '.profile', '.bashrc', 'rcfile'} - excluded:

@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 
 
 def encode_response_for_peer(response: Any) -> bytes:
-    return b'\x1bP@kitty-cmd' + json.dumps(response).encode('utf-8') + b'\x1b\\'
+    return b'\x1bP@mist-cmd' + json.dumps(response).encode('utf-8') + b'\x1b\\'
 
 
 # Encrypted commands are accepted if their timestamp is within this many
@@ -208,7 +208,7 @@ def remote_control_allowed(
 
 def kitten_password_restrictions(remote_control_password: str | bool) -> tuple[str, ...]:
     # A string is a space separated list of allowed actions, same as for
-    # remote_control_password in kitty.conf. It must not be passed as is to
+    # remote_control_password in mist.conf. It must not be passed as is to
     # PasswordAuthorizer as that would treat every character as a pattern.
     if isinstance(remote_control_password, str):
         return tuple(x for x in shlex_split(remote_control_password) if x)
@@ -352,7 +352,7 @@ def handle_cmd(
     if tuple(v)[:2] > version[:2]:
         if no_response:
             return None
-        return {'ok': False, 'error': 'The kitty client you are using to send remote commands is newer than this kitty instance. This is not supported.'}
+        return {'ok': False, 'error': 'The mist client you are using to send remote commands is newer than this mist instance. This is not supported.'}
     c = command_for_name(cmd['cmd'])
     payload = cmd.get('payload') or {}
     payload['peer_id'] = peer_id
@@ -406,18 +406,18 @@ def handle_cmd(
 global_options_spec = partial(
     """\
 --to
-An address for the kitty instance to control. Corresponds to the address given
-to the kitty instance via the :option:`kitty --listen-on` option or the
-:opt:`listen_on` setting in :file:`kitty.conf`. If not specified, the
-environment variable :envvar:`KITTY_LISTEN_ON` is checked. If that is also not
+An address for the mist instance to control. Corresponds to the address given
+to the mist instance via the :option:`mist --listen-on` option or the
+:opt:`listen_on` setting in :file:`mist.conf`. If not specified, the
+environment variable :envvar:`MIST_LISTEN_ON` is checked. If that is also not
 found, messages are sent to the controlling terminal for this process, i.e.
-they will only work if this process is run within a kitty window.
+they will only work if this process is run within a mist window.
 
 
 --password
-A password to use when contacting kitty. This will cause kitty to ask the user
+A password to use when contacting mist. This will cause mist to ask the user
 for permission to perform the specified action, unless the password has been
-accepted before or is pre-configured in :file:`kitty.conf`. To use a blank password
+accepted before or is pre-configured in :file:`mist.conf`. To use a blank password
 specify :option:`kitten @ --use-password` as :code:`always`.
 
 
@@ -425,23 +425,23 @@ specify :option:`kitten @ --use-password` as :code:`always`.
 completion=type:file relative:conf kwds:-
 default=rc-pass
 A file from which to read the password. Trailing whitespace is ignored. Relative
-paths are resolved from the kitty configuration directory. Use - to read from STDIN.
+paths are resolved from the mist configuration directory. Use - to read from STDIN.
 Use :code:`fd:num` to read from the file descriptor :code:`num`.
 Used if no :option:`kitten @ --password` is supplied. Defaults to checking for the
-:file:`rc-pass` file in the kitty configuration directory.
+:file:`rc-pass` file in the mist configuration directory.
 
 
 --password-env
-default=KITTY_RC_PASSWORD
+default=MIST_RC_PASSWORD
 The name of an environment variable to read the password from.
 Used if no :option:`kitten @ --password-file` is supplied. Defaults
-to checking the environment variable :envvar:`KITTY_RC_PASSWORD`.
+to checking the environment variable :envvar:`MIST_RC_PASSWORD`.
 
 
 --use-password
 default=if-available
 choices=if-available,never,always
-If no password is available, kitty will usually just send the remote control command
+If no password is available, mist will usually just send the remote control command
 without a password. This option can be used to force it to :code:`always` or :code:`never` use
 the supplied password. If set to always and no password is provided, the blank password is used.
 """.format,
@@ -450,7 +450,7 @@ the supplied password. If set to always and no password is provided, the blank p
 
 
 def encode_send(send: Any) -> bytes:
-    es = ('@kitty-cmd' + json.dumps(send)).encode('ascii')
+    es = ('@mist-cmd' + json.dumps(send)).encode('ascii')
     return b'\x1bP' + es + b'\x1b\\'
 
 
@@ -491,7 +491,7 @@ class SocketIO:
         self.socket.shutdown(socket.SHUT_WR)
 
     def simple_recv(self, timeout: float) -> bytes:
-        dcs = re.compile(rb'\x1bP@kitty-cmd([^\x1b]+)\x1b\\')
+        dcs = re.compile(rb'\x1bP@mist-cmd([^\x1b]+)\x1b\\')
         self.socket.settimeout(timeout)
         st = monotonic()
         with self.socket.makefile('rb') as src:
@@ -500,7 +500,7 @@ class SocketIO:
         if m is None:
             if monotonic() - st > timeout:
                 raise TimeoutError('Timed out while waiting to read cmd response')
-            raise SocketClosed('Remote control connection was closed by kitty without any response being received')
+            raise SocketClosed('Remote control connection was closed by mist without any response being received')
         return bytes(m.group(1))
 
 
@@ -536,7 +536,7 @@ def do_io(to: str | None, original_cmd: dict[str, Any], no_response: bool, respo
 
 
 cli_msg = (
-    'Control {appname} by sending it commands. Set the :opt:`allow_remote_control` option in :file:`kitty.conf` or use a password, for this to work.'
+    'Control {appname} by sending it commands. Set the :opt:`allow_remote_control` option in :file:`mist.conf` or use a password, for this to work.'
 ).format(appname=appname)
 
 
@@ -659,12 +659,12 @@ def get_password(opts: RCOptions) -> str:
 
 
 def get_pubkey() -> tuple[str, bytes]:
-    raw = os.environ.get('KITTY_PUBLIC_KEY', '')
+    raw = os.environ.get('MIST_PUBLIC_KEY', '')
     if not raw:
-        raise SystemExit('Password usage requested but KITTY_PUBLIC_KEY environment variable is not available')
+        raise SystemExit('Password usage requested but MIST_PUBLIC_KEY environment variable is not available')
     version, pubkey = raw.split(':', 1)
     if version != RC_ENCRYPTION_PROTOCOL_VERSION:
-        raise SystemExit('KITTY_PUBLIC_KEY has unknown version, if you are running on a remote system, update kitty on this system')
+        raise SystemExit('MIST_PUBLIC_KEY has unknown version, if you are running on a remote system, update mist on this system')
     from base64 import b85decode
 
     return version, b85decode(pubkey)

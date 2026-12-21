@@ -171,7 +171,7 @@ class ThemeColors:
         return self.apply_theme(new_value, notify_on_bg_change=notify_on_bg_change)
 
     def on_config_reload(self) -> None:
-        # Reloading the config resets colors to those from kitty.conf, so apply the
+        # Reloading the config resets colors to those from mist.conf, so apply the
         # theme for the current system color scheme, if any. Theme files are
         # always re-read so that ones created or deleted since the last refresh
         # are picked up.

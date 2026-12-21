@@ -382,3 +382,395 @@ keeps old-viewport sizing.
 **Build note**: `options/to-c-generated.h` regenerated with the two
 `convert_from_*` pairs — if the user runs upstream's gen-config after further
 definition.py edits, re-run the offline harness (see §6) the same way.
+
+## 8. Phase 3 status (typing/cursor animations) — 2026-12-19
+
+Implementation written and statically verified; awaits user build + smoke.
+
+### What shipped
+- Five options in `definition.py` group `aera_animations`: `typing_animation`
+  (yes), `typing_animation_duration` (120 ms, `positive_float`, C clamps ≥1ms),
+  `typing_animation_intensity` (1.0, C clamps 0–1), `cursor_motion_fade` (yes),
+  `cursor_motion_fade_duration` (150 ms). Regenerated `types.py`/`parse.py`/
+  `to-c-generated.h` offline (same recipe as §6: direct `write_output('kitty',
+  definition, extra)` in the genwork harness; diff vs previous output = only
+  the 5 new options).
+- **Cell typing animation** (rendering layer only; output/state never delayed):
+  per-cell birth timestamp stamped by `update_cell_data` when cell content
+  changes; the cell shader fades alpha (ease-out) and rises the glyph for
+  `duration` after the stamp. Cursor cell excluded (`has_cursor`) so the input
+  position stays crisp; background stays solid (alpha-only in the
+  background pass).
+- **Cursor motion fade v1** = previous-position ghost through the existing
+  cursor-trail machinery: with `cursor_trail = 0`, `update_cursor_trail` still
+  runs (gated `cursor_trail || cursor_motion_fade`), keeps a single previous
+  cell, and the trail line's decay comes from `cursor_motion_fade_duration`
+  instead of `cursor_trail_decay_slow` (`cursor_trail_slow_decay()` in
+  cursor_trail.c). Trail start threshold (2 cells) still applies, so typing
+  does not spam ghosts. Continuous lerp (plan §3 v2) deferred.
+
+### Implementation map
+- `state.h`: Options fields; `send_cell_data_to_gpu(..., monotonic_t now)`.
+- `screen.h/.c`: `Screen.ta {shadow, staging, births, bytes, anim_until}`;
+  freed in screen dealloc. Births array covers FULL VAO slots (strips
+  inclusive); diff/stamps only over `screen_slots` (strip cells stay birth 0).
+- `shaders.c`: VAO slot `cell_birth_buffer = REGION_UNIFORM_BUFFER_BASE +
+  MAX_SMOOTH_SCROLL_REGIONS` (+static_assert; `gpu.c` VAO capacity 10→12);
+  `update_cell_data` macro rewritten (CPU shadow copy, scroll `k`-search,
+  stamps, `anim_until`, full GPU memcpys — WRITE_DISCARD safe); `+now` through
+  `cell_prepare_to_render`/`send_cell_data_to_gpu`/`cell_update_uniform_block`
+  (uniform tail `anim_now, anim_duration, anim_intensity, anim_pad`); birth
+  attribute in both cell and padding configure paths; two draw gates extended
+  to `(cursor_trail || cursor_motion_fade)` (custom end-shader uniforms and
+  `draw_cursor_trail_if_needed`).
+- `child-monitor.c`: three `send_cell_data_to_gpu` call sites pass `now` and
+  run an anim-tick block (`needs_render` + `ANIMATION_SAMPLE_WAIT` +
+  `request_animation_frame`) only while `anim_until > now` → idle = zero
+  redraws; needs_layers/trail gates extended.
+- `shaders/cell.slang`: `[[vk::location(1)]] uint cell_birth` + fade/rise
+  block guarded `anim_duration > 0 && has_cursor < 0.5`.
+  `shaders/background.slang`: 4 matching `CellRenderData` tail fields —
+  must stay byte-identical to the C struct (runtime `fatal` if C > block).
+
+### Design decisions worth knowing
+- Scroll continuity: `k`-search over `screen_slots` (first `k` with ≥80%
+  row match `staging[r]` vs `shadow[r+k]`, else 0); shifts shadow+births so
+  scrolled-in lines do not re-animate; tail shadow = unstamped staging.
+- Stamps only on real `memcmp` changes; never on size change / paused /
+  reload_all_gpu_data / styles remapped (content consistent, no fade storm
+  after resize; first frame after resize is unstamped).
+- Accepted artifact: combined `CELL_PROGRAM` pass momentarily shifts the whole
+  cell quad (glyph + its background) during a fade — invisible on blank→text,
+  a transient ghost on overwrite (background-only pass stays put because the
+  fade block runs only for non-only-background modes).
+
+### Verification done (no compiler needed)
+- Options regen diff = only the 5 new options; parse smoke OK
+  (defaults: True / 120.0 / 1.0 / True / 150.0); Python AST OK ×3.
+- tree-sitter vs pristine: all edited C files 0 new errors except
+  `shaders.c` +2, both at the `update_cell_data` macro boundary — confirmed
+  tree-sitter preprocessor artifacts (same class as the `UNUSED` false
+  positives): `gcc -Wall -fsyntax-only` on (a) the extracted macro and
+  (b) the full extracted `cell_prepare_to_render` function → both PASS.
+
+### Known limitations / deferred
+- Cursor continuous lerp (§3 v2) deferred to a later phase.
+- Slang compilation not verifiable locally (no slangc); uniform layout guarded
+  by the runtime assert in `cell_update_uniform_block`.
+- Combined-pass quad-shift artifact (above).
+
+### Phase 3 smoke additions (on top of §5 protocol)
+- Output latency unchanged (echo/htop/vim); typing animation off via config
+  (+ reload) disables everything; cursor cell always crisp.
+- Scrollback: scrolled-in lines must not re-animate (key regression watch);
+  resize/fullscreen: no fade storm after the size change.
+- `cursor_motion_fade` ghost follows the cursor while typing; `cursor_trail`
+  unchanged when enabled; both off → zero trail work.
+- Idle with animations on ≈ 0 CPU; `kitty --debug-rendering` steady fps with
+  fades active.
+
+## 9. Process-aware visual effects exclusion status — 2026-12-19
+
+Implementation written and statically verified; awaits user build + runtime
+smoke (spec scenarios 1–8).
+
+### What shipped
+- New config group **Aera Effects** with one option:
+  `excluded_processes` (default empty). Parsed by `to_process_names()`
+  (shlex + comma splitting: `htop, btop vim` or `"Google Chrome"`). Empty
+  default ⇒ zero behavior change and zero extra work. No ctype ⇒ no C
+  Options field, no to-c conversion (verified: to-c-generated.h unchanged).
+- **Detection (Python, event-driven)**: `Window.refresh_effects_exclusion()`
+  reuses the existing PTY infrastructure — `Child.get_pid_for_cwd()` does
+  `tcgetpgrp()` on the session's own PTY master fd and resolves the
+  foreground process group through the shared `process_data_cache`
+  (the same cache the window-title template uses), picking the newest pid in
+  the group (kitty's own heuristic for scripts that run an app from a shell).
+  `Child.cmdline_of_pid()` then reads only that one process's `/proc` entry;
+  the basename of argv[0] (or the full argv[0]) is matched against the list.
+  Strictly read-only: no signals, no ptrace, no writes.
+- **Refresh triggers**: (a) `Window.focus_changed(True)` — immediate on any
+  focus/activation path; (b) a Boss main-loop timer every 0.5 s that walks
+  all windows inside one `process_data_cache.start_caching()` batch, so at
+  most one full process-group scan happens per second, shared across
+  windows. With an empty list the timer is a pure attribute-check no-op.
+- **State**: a single `Screen.effects_excluded` bool (C), set via the new
+  `Screen.set_effects_excluded()` method. The setter zeroes `ta.anim_until`
+  on activation so typing-animation ticks stop immediately; the uniform gate
+  drops `anim_duration` to 0 on the next frame so mid-fade cells snap back to
+  full opacity. Renderer code only ever reads the flag — no syscalls on the
+  render path.
+- **Suppression gates** (state-driven, each an extra `&&` on an existing
+  condition):
+  - typing animation: birth-stamp condition in `update_cell_data` +
+    `anim_duration`/`anim_intensity` in `cell_update_uniform_block`;
+  - cursor trail + cursor motion fade: needs_layers gate, per-window update
+    gate (child-monitor.c), custom end-shader uniform feed and
+    `draw_cursor_trail_if_needed` (shaders.c);
+  - fluid resize smoothing: exponential-smoothing step snaps the scale to
+    the target instead of interpolating (`effects_excluded_for_os_window()`).
+  - Not suppressed (by design): text/glyph rendering, output pipeline, input,
+    grid resize notifications, scrollback, selection, cursor blink,
+    app-defined smooth-scroll regions (program state, private escape
+    protocol — not an output-driven animation).
+
+### Files modified (11)
+`options/definition.py` (group+option), `options/utils.py`
+(to_process_names), `options/types.py` + `options/parse.py` (regenerated:
+diff vs previous output = only the new option; types.py field lines applied
+by hand because the offline generator's stubbed SingleKey produces different
+reprs in unrelated keybinding defaults — parse.py/to-c copied from
+generator output directly), `screen.h` (flag), `screen.c` (setter + MND),
+`fast_data_types.pyi` (stub), `window.py` (detection + focus hook),
+`boss.py` (0.5 s timer), `shaders.c` (helper + 5 gates),
+`child-monitor.c` (2 gates).
+
+### Verification performed (no compilation, per directive)
+- tree-sitter-c vs HEAD (353ea4a) on all 4 edited C files: **0 new errors**
+  (shaders.c baseline=20 edited=20 — the 2 known macro-boundary artifacts
+  unchanged).
+- Python AST: OK on definition/utils/types/parse/window/pyi; boss.py cannot
+  be parsed by the sandbox's 3.11 (pre-existing PEP695) — my added method
+  extracted and parsed standalone: OK; git diff reviewed line by line.
+- Options regeneration: offline harness (rebuilt /tmp/genwork with Python
+  3.11 patches + fast_data_types stub) — parse.py diff = only
+  `to_process_names` import + `excluded_processes` parser; to-c diff empty;
+  types.py diff = only the two new lines (applied by hand).
+- Config parse smoke (in the sandbox): `htop, btop vim` →
+  `('htop', 'btop', 'vim')`; empty → `()`; quoted names work; defaults `()`.
+- NOT tested: anything at runtime — requires the user's build (see §5).
+
+### User smoke list (spec scenarios 1–8)
+1. `excluded_processes = htop` + launch htop → typing fade/trail off there.
+2. Launch a non-excluded app → all animations still work.
+3. Launch an excluded app via a shell (`vim` typed at the prompt) → detected
+   (not the shell's name) → suppressed.
+4. Exit it back to the shell → within ≤0.5 s effects return.
+5. Switch between excluded/non-excluded windows → immediate on focus.
+6. Two OS windows with different foreground apps → independent flags.
+7. Rapidly updating TUI (htop/btop) → no fade storm, steady FPS
+   (`kitty --debug-rendering`), idle CPU with an excluded app ≈ unchanged.
+8. Input/output latency unchanged everywhere (echo, vim editing, resize).
+
+### Known limitations
+- Detection latency up to 0.5 s for changes without a focus event or output
+  (focus changes are immediate).
+- Matching is exact, case-sensitive, against basename(argv[0]) (or a full
+  path as given): `python -m htop` matches `python`, not `htop`.
+- Foreground group heuristic = newest pid in the foreground process group
+  (kitty's existing `get_pid_for_cwd()` choice) — exotic shell-script setups
+  may resolve to a helper process.
+- Cursor blink, app-defined smooth-scroll regions, and (future) non-motion
+  effects (blur/grain) are not suppressed by this flag yet; the flag is the
+  designated hook for per-effect exclusion lists later (spec §5).
+- Offline options regeneration requires the /tmp/genwork harness (Python
+  3.11 sandbox); its stubbed SingleKey makes the generated types.py
+  keybinding-default section unusable — take parse.py/to-c from the
+  generator and hand-apply only new option lines to types.py.
+
+## 10. Mist rebrand — "Mist - My Incredibly shitty terminal"
+
+Goal: rename the project identity to **Mist**, give it its own config
+namespace, make apps see it as `mist`, and ship user documentation —
+without touching the `kitty/` source-package layout (import architecture
+is fixed; renaming the package would break every absolute import for zero
+user benefit).
+
+### 10.1 Decisions
+
+1. **Config namespace** — `~/.config/mist/mist.conf` (override env
+   `MIST_CONFIG_DIRECTORY`, was `KITTY_CONFIG_DIRECTORY`). Launcher
+   `is_dir_ok_for_config()` probes `<dir>/mist/mist.conf` and creates
+   `<XDG>/mist`; `constants.defconf` joins `mist.conf`; temp-config
+   fallback prefix `mist-conf-`. No fallback to kitty's config dir.
+   `--config` flag unchanged. Auxiliary config-file names
+   (`open-actions.conf`, theme files, …) unchanged.
+2. **Binary name** — build output `kitty/launcher/mist`
+   (`setup.py` derives `appname` from `constants.appname` by regex, so
+   the output name follows automatically); `kitty_exe()` searches for
+   `mist`; launcher C self-lookup `"%s/mist"` + error strings; dev build
+   message `kitty/launcher/mist`. Helper binaries `kitten` and
+   `kitty-slangc` keep their names (internal mechanics, not identity).
+3. **App identity** — `appname = 'mist'` (feeds WM_CLASS /
+   Wayland `app_id` via `boss.py` defaults, window titles, layer-shell
+   panels, CLI help, version lines). Version output:
+   `mist 0.51.1 (My Incredibly shitty terminal)` in both `cli.version()`
+   and `launcher/main.c`.
+4. **Terminal identity** — `term` option default `xterm-mist`; new
+   terminfo entry compiled from `kitty/terminfo/kitty.terminfo` (name
+   line → `xterm-mist|KovIdTTY`) into `terminfo/x/xterm-mist` +
+   regenerated `kitty/terminfo.h` blob + `kitty.termcap`; `build-terminfo`
+   updated to glob/emit `xterm-mist`. `x/xterm-kitty` removed. Child env
+   gains `TERM_PROGRAM=mist` alongside `TERM`/`COLORTERM`.
+5. **Env namespace** — every **runtime** `KITTY_*` env var that reaches
+   children or coordinates cross-process features is renamed `KITTY_*` →
+   `MIST_*`, always on both sides in the same pass (Python setters /
+   readers, C `getenv`, Go `Getenv/Setenv`, shell-integration scripts,
+   ssh bootstrap, tests): `WINDOW_ID, PID, PUBLIC_KEY, LISTEN_ON,
+   INSTALLATION_DIR, IS_CLONE_LAUNCH, SI_RUN_COMMAND_AT_STARTUP,
+   STDIO_FORWARDED, SHELL_INTEGRATION, SHELL_ACTIVE_{TAB,WINDOW}_ID,
+   BASIC_COLORS, CHILD_CMDLINE, CHILD_PID, CONFIG_DIRECTORY,
+   CACHE_DIRECTORY, RUNTIME_DIRECTORY, PATH_TO_KITTY_EXE, CLONE_*,
+   BASH_* (8), SH_{INJECT,POSIX_ENV}, ORIG_ZDOTDIR,
+   FISH_XDG_DATA_DIR, SI_DATA, DATA_{START,END}, EXEC_FOR_DETACH,
+   REMOTE, LOGIN_{SHELL,CWD}, SSH_* (4), HOLD, THEME`.
+   **Kept** (not app identity): build/test/C-internal/macOS-internal
+   tokens — `SIMD*`, `NO_*`, `DEBUG_BUILD`, `CODEQL`, `SANITIZE`,
+   `GPU_*`, font/EGL/systemd/startup-notification libs, `VCS_REV`,
+   `VERSION*`, `WEBSITE`, `LIB_*`, `OBJECT_PATH`, `KITTEN_RUN_MODULE`,
+   `PAGER_*`, `HANDLED_SIGNALS` (C #define), `MOD`, `WINDOWS_PER_ROW`,
+   `WAYLAND_DETECT_MODIFIERS`, `LAUNCHED_BY_LAUNCH_SERVICES`,
+   `RESTORE_LOGOUT_SNAPSHOT`, `*_TEST` / `TEST_*` / benchmark tokens.
+6. **Config filename strings** — `kitty.conf` → `mist.conf` in all
+   functional Python (help text, `cli.file()` role, loader comments,
+   error messages, tests). Upstream `docs/*.rst` stay untouched (kitty's
+   own docs).
+7. **Misc strings** — `kitty-unserialize-data=` → `mist-unserialize-data=`
+   (argv-visible flag, both writer and reader); `devenv.go` build
+   message; launcher version printf; `debug_config` env-dump list.
+8. **Docs** — root `README.md` rewritten as the Mist landing page; new
+   `MIST.md` = the feature + configuration reference (fluid resize,
+   cursor trail / typing animation, process-aware exclusion, identity,
+   config location & reload); `PLAN.md` records the phase.
+   `docs/*.rst`, `kitty.desktop`-style files (none exist) out of scope.
+
+### 10.2 Work breakdown
+
+- **Identity core**: `constants.py` (appname/defconf/kitty_exe/unserialize
+  flag/temp prefix), `definition.py` `term` default + hand-edit
+  `options/types.py` default, `child.py` `TERM_PROGRAM`, `cli.py`
+  version + `file()` role, `launcher/utils.h` config-dir probes,
+  `launcher/main.c` version/PATH strings, `bypy/devenv.go` message.
+- **Terminfo**: edit `kitty.terminfo` name line + `build-terminfo`
+  glob; recompile via `tic` (available in sandbox, ncurses 6.4) →
+  `terminfo/x/xterm-mist`, `kitty/terminfo.h`, `kitty.termcap`;
+  delete `x/xterm-kitty`.
+- **Env sweep**: per-token `sed` over `*.py *.c *.h *.go *.sh *.bash
+  *.zsh *.fish *.js` for the RENAME list (skip `docs/`, skip binaries).
+- **`xterm-kitty` → `xterm-mist`** in functional code/tests/scripts
+  (Go shell-integration API check, ssh bootstraps, bash sudo-fallback
+  probe, fish integration, `kitty_tests`).
+- **`kitty.conf` → `mist.conf`** across `kitty/kitty/*.py` + tests.
+- **Docs**: `README.md`, `MIST.md`.
+
+### 10.3 Verification (static only — user builds & runtime-tests)
+
+- tree-sitter (C/Go) diffs vs `dd8d90a`: only intended edits; AST /
+  tree-sitter parse of every touched Python file; `bash -n` on touched
+  scripts; `tic` compile of the new terminfo source.
+- Residue audits: functional-path greps for `KITTY_` (residual must be
+  on the KEEP list), `xterm-kitty` (docs only), `kitty.conf` (docs
+  only), `'kitty'` in identity positions (appname/binary/WM class).
+- `options/types.py`: hand-apply `term` default only (no full regen —
+  `opt()` signature unchanged by this phase).
+- User runtime checks: build → `kitty/launcher/mist`; `mist --version`;
+  fresh `~/.config/mist/mist.conf`; `echo $TERM $TERM_PROGRAM
+  $MIST_WINDOW_ID`; WM class via `xprop`; shell integration reload;
+  apps that probed kitty (e.g. `echo $KITTY_WINDOW_ID` must be empty).
+
+## 11. Width-adaptive (proportional) UI downscaling — 2026-12-19
+
+Feature spec: directions.txt (`scale = min(1, available_width /
+reference_width)`, width-only input, uniform factor, everything visual
+scales, no reflow/column changes, no per-frame PTY resizes).
+
+**Design (Option B, render-layer transform — no quantized cell size):**
+
+- *Logical space*: `Layout._set_dimensions` (layout/base.py) now divides
+  the physical viewport by the scale target via
+  `logical_viewport_for_window()` (also used by tab_bar layout and all
+  DnD/mouse viewport hit-tests in boss/tabs). The grid is laid out in
+  logical pixels = physical / s_target, so at defaults the logical width
+  equals `reference_width` inside the clamp range: **columns are
+  invariant**, rows grow as the scale shrinks, and `resize_pty`/SIGWINCH
+  fire only when the logical grid really changes (existing debounce —
+  never per animation frame). Cell size stays the base font cell.
+- *Scale state*: one `OSWindow.vscale {scale, at, active}` (renamed from
+  `fluid`). `update_visual_scale()` (shaders.c) advances it once per
+  frame (idempotent; called from `render_prepared_os_window` before any
+  border/cell drawing): target = `s_target` normally,
+  `min(s_target, fluid_fit)` during a live resize with adaptive on, and
+  the historical fluid fit alone with adaptive off (byte-compatible).
+  Exponential smoothing with `transition_duration` (adaptive) or
+  `fluid_resize_smoothing` (fluid only); snaps when effects are excluded
+  (§9) or on first use (seed = s_target).
+- *Render*: `draw_cells` maps the whole logical picture about the center
+  of the logical window (viewport / 2·s_target) onto the physical center
+  with the smoothed scale — the same affine the historical fluid path
+  used, so s_target=1 is unchanged. `UIRenderData.scale` carries the
+  factor; every cell-derived pixel offset added to the mapped rect
+  (title bar, window number, scrollbar/progress bars, smooth-scroll
+  strips, padding tiles, logo, hyperlink bar) is multiplied by it.
+  Borders transform at GPU-upload time (NDC ×S + offset; re-upload on
+  scale change via `BorderRects.uploaded_scale/s_t`), rounded borders
+  and floating frames map their CPU rects per draw. Cursor trail stays
+  simulated in logical NDC and is mapped at draw.
+- *Input*: `set_os_window_mouse_position` inverse-maps physical → logical
+  when adaptive is on (all cell/padding/scrollbar/title/drag consumers
+  then agree); scrollbar thumb fractions are compared after mapping the
+  mouse back to physical. IME anchor rect is mapped logical → physical.
+  Keyboard path untouched.
+- *Config*: `[adaptive_scaling]` section (accepted as a no-op header —
+  format is flat) with `enabled/reference_width/minimum_scale/
+  maximum_scale/transition_duration`; `scale_factor()` validator
+  (0.1–4.0); C mirror `adaptive_scale_target()` must stay in sync with
+  Python `_adaptive_scale()`.
+- *Tests*: `kitty_tests/options.py::test_adaptive_scaling` (defaults,
+  section header, validation, pure scale math) — run post-build.
+  User docs: MIST.md §4.1; option help strings in definition.py.
+
+### 11.1 Glyph sampling under downscale (stroke thinning) — 2026-12-19
+
+- *Symptom*: at 80/70/50% the grid text lost apparent stroke weight
+  (thin, sometimes broken stems) — not blur and not jaggedness.
+- *Cause*: glyphs are rasterized once at the base font size into the
+  sprite atlas (slots `fcm.cell_width × cell_height+1`;
+  `realloc_sprite_texture` in shaders.c uses `GPU_FILTER_NEAREST` with
+  no mipmaps and `fragment_main` samples explicit LOD 0 — nearest was
+  chosen so 1:1 never bleeds between atlas slots). Cell quads are
+  positioned by NDC fractions, so at scale S<1 each quad shrinks by S
+  and the full-resolution sprite is minified into it. One NEAREST tap
+  per destination pixel then point-samples the larger source: 1–2 px
+  stroke texels fall between sample positions and are dropped. No
+  averaging happens anywhere, so ink coverage — and perceived weight —
+  is lost, and the fractional cell pitch makes the drop phase-dependent.
+- *Fix*: `sample_sprite()` in cell.slang performs an exact box (area)
+  resample over the texel footprint `m = 1/S` with sub-texel phase
+  weights, clamped to the sprite's atlas slot (preserving nearest's
+  no-bleed property). The push constant `sprite_minification` (Params)
+  is set in `call_cell_program` from `UIRenderData.scale` via a guarded
+  `try_program_param` lookup — the background-only cell variant has no
+  text parameters. `m <= 1.0001` collapses to the original single tap,
+  so 100% rendering stays bit-identical; the kernel is capped at 4x4
+  taps (exact down to 25% scale). Unused decoration sprites are marked
+  `z < 0` in the vertex shader so empty strike/underline/cursor slots
+  cost no taps. All five atlas sample sites (glyph alpha/rgb, fg-mix
+  weight, underline, strikethrough, cursor) go through the helper; the
+  underline-exclusion `texel_fetch` keeps its integer semantics.
+- *Solutions evaluated* (per task, in the listed order):
+  1. **Scale-aware glyph rasterization** — ideal long-term (hinting at
+     the target ppem), but the font group feeds *both* layout metrics
+     and the atlas; a second render-only group would require splitting
+     logical/physical metrics across ~20 `os_window->fonts_data`
+     consumers plus dirty-all invalidation on every scale change
+     (clean lines only re-render when dirty, `screen_update_cell_data`).
+     Deferred as a follow-up. Note `render_bar_text` already rasterizes
+     title-bar text at `font_sz × scale`.
+  2. **Grayscale antialiasing** — already in use
+     (`FT_RENDER_MODE_NORMAL`); not the missing ingredient.
+  3. **Fractional pixel alignment** — cell pitch = cell×S is
+     non-integer by construction, so alignment cannot recover dropped
+     ink; the box filter absorbs the sub-texel phase exactly instead.
+  4. **Hinting at the target pixel size** — folded into (1); with the
+     usual light hinting, re-rasterizing at 7.7/5.5 pt yields grayscale
+     AA close to the area-resampled result anyway.
+  5. **Coverage adjustment to preserve perceived weight** — area
+     resampling already preserves ink coverage exactly; an extra gamma
+     boost would embolden, which the constraints forbid, so none is
+     applied. Revisit only if testing at 50% still reads light.
+- *Verification (no build, per directive)*: slang.py `parse_slang_text`
+  plus delimiter-balance on cell.slang; tree-sitter C on shaders.c
+  (20 = 20 pre-existing error nodes, none in the touched region);
+  manual review of all sample sites. User tests at 100/80/70/50%:
+  100% must be unchanged; stems, underlines and the block cursor keep
+  their weight at 80/70/50%.

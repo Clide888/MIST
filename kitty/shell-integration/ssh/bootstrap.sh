@@ -78,7 +78,7 @@ else
     die "base64 executable not present on remote host, ssh kitten cannot function."
 fi
 
-dcs_to_kitty() { printf "\033P@kitty-$1|%s\033\134" "$(printf "%s" "$2" | base64_encode)" > /dev/tty; }
+dcs_to_kitty() { printf "\033P@mist-$1|%s\033\134" "$(printf "%s" "$2" | base64_encode)" > /dev/tty; }
 debug() { dcs_to_kitty "print" "debug: $1"; }
 
 # If $HOME is configured set it here
@@ -102,7 +102,7 @@ trap "cleanup_on_bootstrap_exit" EXIT
 
 read_base64_from_tty() {
     while IFS= read -r line; do
-        [ "$line" = "KITTY_DATA_END" ] && return 0
+        [ "$line" = "MIST_DATA_END" ] && return 0
         printf "%s" "$line"
     done
 }
@@ -119,19 +119,19 @@ untar_and_read_env() {
     read_base64_from_tty | base64_decode | command tar "xpzf" "-" "-C" "$tdir" 2> /dev/null
     . "$tdir/bootstrap-utils.sh"
     . "$tdir/data.sh"
-    [ -z "$KITTY_SSH_KITTEN_DATA_DIR" ] && die "Failed to read SSH data from tty"
-    case "$KITTY_SSH_KITTEN_DATA_DIR" in
-        /*) data_dir="$KITTY_SSH_KITTEN_DATA_DIR" ;;
-        *) data_dir="$HOME/$KITTY_SSH_KITTEN_DATA_DIR"
+    [ -z "$MIST_SSH_KITTEN_DATA_DIR" ] && die "Failed to read SSH data from tty"
+    case "$MIST_SSH_KITTEN_DATA_DIR" in
+        /*) data_dir="$MIST_SSH_KITTEN_DATA_DIR" ;;
+        *) data_dir="$HOME/$MIST_SSH_KITTEN_DATA_DIR"
     esac
     shell_integration_dir="$data_dir/shell-integration"
-    unset KITTY_SSH_KITTEN_DATA_DIR
-    login_shell="$KITTY_LOGIN_SHELL"
-    unset KITTY_LOGIN_SHELL
-    login_cwd="$KITTY_LOGIN_CWD"
-    unset KITTY_LOGIN_CWD
-    kitty_remote="$KITTY_REMOTE"
-    unset KITTY_REMOTE
+    unset MIST_SSH_KITTEN_DATA_DIR
+    login_shell="$MIST_LOGIN_SHELL"
+    unset MIST_LOGIN_SHELL
+    login_cwd="$MIST_LOGIN_CWD"
+    unset MIST_LOGIN_CWD
+    kitty_remote="$MIST_REMOTE"
+    unset MIST_REMOTE
     compile_terminfo "$tdir/home"
     mv_files_and_dirs "$tdir/home" "$HOME"
     [ -e "$tdir/root" ] && mv_files_and_dirs "$tdir/root" ""
@@ -146,7 +146,7 @@ get_data() {
             [ "$line" = "OK" ] && break
             die "$line"
         else
-            if [ "$line" = "KITTY_DATA_START" ]; then
+            if [ "$line" = "MIST_DATA_START" ]; then
                 started="y"
             else
                 leading_data="$leading_data$line"

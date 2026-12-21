@@ -11,7 +11,7 @@ import (
 var _ = fmt.Print
 
 func main(cmd *cli.Command, opts *Options, args []string) (rc int, err error) {
-	if opts.KeyMode == "kitty" {
+	if opts.KeyMode == "mist" {
 		err = run_kitty_loop(opts)
 	} else {
 		err = run_legacy_loop(opts)

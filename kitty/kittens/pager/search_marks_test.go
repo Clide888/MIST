@@ -140,12 +140,12 @@ func TestAppScrollbarSearchMarks(t *testing.T) {
 	if im := sb.images[sb.ids[sb_match]]; im.height != search_mark_height(sb_ch)-1 {
 		t.Fatalf("the image of the marks is %d pixels high", im.height)
 	}
-	// the handle in the color of kitty.conf, unless the pager has one, and the
+	// the handle in the color of mist.conf, unless the pager has one, and the
 	// track, of a color of the palette, in that of the terminal
 	if im := sb.images[sb.ids[sb_handle]]; im.color != sb.colors.resolve(sb.opts.handle_color, false) {
-		t.Fatalf("the color of the handle of kitty.conf: %v", im.color)
+		t.Fatalf("the color of the handle of mist.conf: %v", im.color)
 	}
-	// that kitty reported, which can be other than that of kitty.conf
+	// that kitty reported, which can be other than that of mist.conf
 	if err := a.on_escape_code(loop.OSC, []byte("21;scrollbar_handle_color=rgb:00/00/ff")); err != nil {
 		t.Fatal(err)
 	}

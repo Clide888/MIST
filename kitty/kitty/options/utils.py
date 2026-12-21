@@ -1044,6 +1044,17 @@ def custom_shaders(x: str) -> tuple[str, ...]:
     return tuple(shlex_split(x)) if x else ()
 
 
+def to_process_names(x: str) -> tuple[str, ...]:
+    # Mist: process names for excluded_processes. Names are separated by
+    # whitespace and/or commas; shlex allows quoting names that contain spaces.
+    if not x:
+        return ()
+    ans: list[str] = []
+    for tok in shlex_split(x):
+        ans.extend(p for p in tok.split(',') if p)
+    return tuple(ans)
+
+
 def allow_hyperlinks(x: str) -> int:
     if x == 'ask':
         return 0b11
@@ -1078,7 +1089,7 @@ def macos_titlebar_color(x: str) -> int:
     return titlebar_color(x)
 
 
-# The values of options as they are in kitty.conf, which the parsers above parse
+# The values of options as they are in mist.conf, which the parsers above parse
 # back to the same values, see serialize_color_options() in kitty/config.py
 
 

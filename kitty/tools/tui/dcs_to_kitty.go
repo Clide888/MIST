@@ -14,7 +14,7 @@ var _ = fmt.Print
 
 func DCSToKitty(msgtype, payload string) (string, error) {
 	data := base64.StdEncoding.EncodeToString(utils.UnsafeStringToBytes(payload))
-	ans := "\x1bP@kitty-" + msgtype + "|" + data
+	ans := "\x1bP@mist-" + msgtype + "|" + data
 	tmux := TmuxSocketAddress()
 	if tmux != "" {
 		err := TmuxAllowPassthrough()

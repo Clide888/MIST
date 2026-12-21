@@ -256,7 +256,7 @@ def hyperlink_for_path(path: str, text: str) -> str:
 
 @role
 def file(x: str) -> str:
-    if x == 'kitty.conf':
+    if x == 'mist.conf':
         x = hyperlink_for_path(os.path.join(config_dir, x), x)
     return italic(x)
 
@@ -332,7 +332,7 @@ def version(add_rev: bool = False) -> str:
     if add_rev and not suffix:
         if getattr(fast_data_types, 'KITTY_VCS_REV', ''):
             rev = f' ({fast_data_types.KITTY_VCS_REV[:10]})'
-    return '{} {}{} created by {}'.format(italic(appname), green(str_version + suffix), rev, title('Kovid Goyal'))
+    return '{} {}{} (My Incredibly shitty terminal)'.format(italic(appname), green(str_version + suffix), rev)
 
 
 def wrap(text: str, limit: int = 80) -> Iterator[str]:
@@ -403,7 +403,7 @@ Run the :italic:`{appname}` terminal emulator. You can also specify the
 following the :italic:`options`.
 For example: {appname} --hold sh -c "echo hello, world"
 
-For comprehensive documentation for kitty, please see: {url}"""
+For comprehensive documentation, please see: {url}"""
 ).format(appname=appname, url=website_url())
 
 

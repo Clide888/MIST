@@ -121,7 +121,7 @@ def init_glfw_module(
 ) -> None:
     drivers = available_gpu_drivers(gpu_drivers)
     if not drivers:
-        raise SystemExit(f'None of the GPU drivers: {", ".join(gpu_drivers)} are available in this build of kitty, check the gpu_driver option')
+        raise SystemExit(f'None of the GPU drivers: {", ".join(gpu_drivers)} are available in this build of mist, check the gpu_driver option')
     ok, swo = glfw_init(glfw_path(glfw_module), drivers, edge_spacing, debug_keyboard, debug_rendering, wayland_enable_ime)
     if not ok:
         raise SystemExit('GLFW initialization failed')
@@ -176,7 +176,7 @@ def set_macos_app_custom_icon() -> None:
                 log_error(str(e))
                 log_error('Failed to set custom app icon, ignoring')
         # macOS Dock does not reload icons until it is restarted, so we set
-        # the application icon here. This will revert when kitty quits, but
+        # the application icon here. This will revert when mist quits, but
         # can't be helped since there appears to be no way to get the dock
         # to reload short of killing it.
         try:
@@ -513,21 +513,21 @@ def setup_profiling() -> Generator[None, None, None]:
     except ImportError:
         do_profile = False
     if do_profile:
-        start_profiler('/tmp/kitty-profile.log')
+        start_profiler('/tmp/mist-profile.log')
     yield
     if do_profile:
         import subprocess
 
         stop_profiler()
         exe = kitty_exe()
-        cg = '/tmp/kitty-profile.callgrind'
+        cg = '/tmp/mist-profile.callgrind'
         print('Post processing profile data for', exe, '...')
         with open(cg, 'wb') as f:
-            subprocess.call(['pprof', '--callgrind', exe, '/tmp/kitty-profile.log'], stdout=f)
+            subprocess.call(['pprof', '--callgrind', exe, '/tmp/mist-profile.log'], stdout=f)
         try:
             subprocess.Popen(['kcachegrind', cg], preexec_fn=clear_handled_signals)
         except FileNotFoundError:
-            subprocess.call(['pprof', '--text', exe, '/tmp/kitty-profile.log'])
+            subprocess.call(['pprof', '--text', exe, '/tmp/mist-profile.log'])
             print('To view the graphical call data, use: kcachegrind', cg)
 
 
@@ -560,27 +560,27 @@ def safe_samefile(a: str, b: str) -> bool:
 
 
 def prepend_if_not_present(path: str, paths_serialized: str) -> str:
-    # prepend a path only if path/kitty is not already present, even as a symlink
-    pq = os.path.join(path, 'kitty')
+    # prepend a path only if path/mist is not already present, even as a symlink
+    pq = os.path.join(path, 'mist')
     for candidate in paths_serialized.split(os.pathsep):
-        q = os.path.join(candidate, 'kitty')
+        q = os.path.join(candidate, 'mist')
         if safe_samefile(q, pq):
             return paths_serialized
     return path + os.pathsep + paths_serialized
 
 
 def ensure_kitty_in_path() -> None:
-    # Ensure the correct kitty is in PATH
+    # Ensure the correct mist is in PATH
     krd = getattr(sys, 'kitty_run_data')
     rpath = krd.get('bundle_exe_dir')
     if not rpath:
         return
     if rpath:
         modify_path = is_macos or getattr(sys, 'frozen', False) or krd.get('from_source')
-        existing = shutil.which('kitty')
+        existing = shutil.which('mist')
         if modify_path or not existing:
             env_path = os.environ.get('PATH', '')
-            correct_kitty = os.path.join(rpath, 'kitty')
+            correct_kitty = os.path.join(rpath, 'mist')
             if not existing or not safe_samefile(existing, correct_kitty):
                 os.environ['PATH'] = prepend_if_not_present(rpath, env_path)
 
@@ -595,7 +595,7 @@ def ensure_kitten_in_path() -> None:
 
 
 def setup_manpath(env: dict[str, str]) -> None:
-    # Ensure kitty manpages are available in frozen builds
+    # Ensure mist manpages are available in frozen builds
     if not getattr(sys, 'frozen', False):
         return
     from .constants import local_docs
@@ -633,7 +633,7 @@ def setup_environment(opts: Options, cli_opts: CLIOptions) -> None:
     env = opts.env.copy()
     ensure_kitty_in_path()
     ensure_kitten_in_path()
-    kitty_path = shutil.which('kitty')
+    kitty_path = shutil.which('mist')
     if kitty_path:
         child_path = env.get('PATH')
         # if child_path is None it will be inherited from os.environ,
@@ -675,11 +675,11 @@ def kitty_main(called_from_panel: bool = False) -> int:
     cli_flags = None
     if getattr(sys, 'cmdline_args_for_open', False):
         usage: str | None = 'file_or_url ...'
-        appname: str | None = 'kitty +open'
+        appname: str | None = 'mist +open'
         msg: str | None = (
-            'Run kitty and open the specified files or URLs in it, using launch-actions.conf. For details'
+            'Run mist and open the specified files or URLs in it, using launch-actions.conf. For details'
             ' see https://sw.kovidgoyal.net/kitty/open_actions/#scripting-the-opening-of-files-with-kitty-on-macos'
-            '\n\nAll the normal kitty options can be used.'
+            '\n\nAll the normal mist options can be used.'
         )
     else:
         if not called_from_panel:
@@ -697,7 +697,7 @@ def kitty_main(called_from_panel: bool = False) -> int:
         startup_timing('Command line parsed')
     talk_fd = -1
     if cli_opts.single_instance:
-        si_data = os.environ.pop('KITTY_SI_DATA', '')
+        si_data = os.environ.pop('MIST_SI_DATA', '')
         if si_data:
             talk_fd = int(si_data)
 
@@ -732,10 +732,10 @@ def kitty_main(called_from_panel: bool = False) -> int:
         from .window import global_watchers
 
         global_watchers.set_extra(cli_opts.watcher)
-        log_error('The --watcher command line option has been deprecated in favor of using the watcher option in kitty.conf')
+        log_error('The --watcher command line option has been deprecated in favor of using the watcher option in mist.conf')
     # mask the signals now as on some platforms the display backend starts
     # threads. These threads must not handle the masked signals, to ensure
-    # kitty can handle them. See https://github.com/kovidgoyal/kitty/issues/4636
+    # mist can handle them. See https://github.com/kovidgoyal/kitty/issues/4636
     mask_kitty_signals_process_wide()
     # Started after masking signals, so the thread inherits the mask
     global slow_modules_importer
@@ -750,7 +750,7 @@ def kitty_main(called_from_panel: bool = False) -> int:
     finally:
         glfw_terminate()
         cleanup_ssh_control_masters()
-    # Waited for after the GUI is shut down, so that kitty does not appear hung
+    # Waited for after the GUI is shut down, so that mist does not appear hung
     return 0 if first_window_exit_code is None else first_window_exit_code.wait_for_exit()
 
 

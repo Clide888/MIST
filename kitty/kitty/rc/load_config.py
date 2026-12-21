@@ -30,14 +30,14 @@ class LoadConfig(RemoteCommand):
 
     short_desc = '(Re)load a config file'
     desc = (
-        '(Re)load the specified kitty.conf config files(s). If no files are specified the previously specified config file is reloaded.'
-        ' Note that the specified paths must exist and be readable by the kitty process on the computer that process is running on.'
-        ' Relative paths are resolved with respect to the kitty config directory on the computer running kitty.'
+        '(Re)load the specified mist.conf config files(s). If no files are specified the previously specified config file is reloaded.'
+        ' Note that the specified paths must exist and be readable by the mist process on the computer that process is running on.'
+        ' Relative paths are resolved with respect to the mist config directory on the computer running mist.'
     )
     options_spec = f"""\
 --ignore-overrides
 type=bool-set
-By default, any config overrides previously specified at the kitty invocation command line
+By default, any config overrides previously specified at the mist invocation command line
 or a previous load-config-file command are respected. Use this option to have them ignored instead.
 
 

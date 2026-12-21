@@ -99,7 +99,7 @@ def is_kitten_cmdline(q: Sequence[str]) -> bool:
         return True
     if len(q) < 4:
         return False
-    if exe_name != 'kitty':
+    if exe_name != 'mist':
         return False
     if q[1:3] == ['+kitten', 'ssh'] or q[1:4] == ['+', 'kitten', 'ssh']:
         return True
@@ -173,7 +173,7 @@ def get_ssh_data(msgb: memoryview, request_id: str) -> Iterator[bytes | memoryvi
     # because ssh with controlmasters mangles EOF replacing it with null bytes
     from base64 import standard_b64decode
 
-    yield b'\nKITTY_DATA_START\n'  # to discard leading data
+    yield b'\nMIST_DATA_START\n'  # to discard leading data
     try:
         msg = standard_b64decode(msgb).decode('utf-8')
         md = dict(x.split('=', 1) for x in msg.split(':'))
@@ -189,7 +189,7 @@ def get_ssh_data(msgb: memoryview, request_id: str) -> Iterator[bytes | memoryvi
             if pw != env_data['pw']:
                 raise ValueError('Incorrect password')
             if rq_id != request_id:
-                raise ValueError(f'Incorrect request id: {rq_id!r} expecting the KITTY_PID-KITTY_WINDOW_ID for the current kitty window')
+                raise ValueError(f'Incorrect request id: {rq_id!r} expecting the MIST_PID-MIST_WINDOW_ID for the current mist window')
         except Exception as e:
             traceback.print_exc()
             import re
@@ -207,7 +207,7 @@ def get_ssh_data(msgb: memoryview, request_id: str) -> Iterator[bytes | memoryvi
                 yield encoded_data[:line_sz]
                 yield b'\n'
                 encoded_data = encoded_data[line_sz:]
-            yield b'KITTY_DATA_END\n'
+            yield b'MIST_DATA_END\n'
 
 
 def set_env_in_cmdline(env: dict[str, str], argv: list[str], clone: bool = True) -> None:

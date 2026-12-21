@@ -44,6 +44,12 @@ public struct CellRenderData {
     public uint bg_colors0, bg_colors1, bg_colors2, bg_colors3, bg_colors4, bg_colors5, bg_colors6, bg_colors7;
     public float bg_opacities0, bg_opacities1, bg_opacities2, bg_opacities3, bg_opacities4, bg_opacities5, bg_opacities6, bg_opacities7;
     public uint num_skip_rects;
+
+    // Mist typing animation: current time in ms plus the per-cell fade
+    // parameters, see shaders.c. anim_duration is 0 when disabled, which
+    // compiles the fade out of effect at runtime.
+    public uint anim_now, anim_duration;
+    public float anim_intensity, anim_pad;
 };
 
 // Uniform Blocks (adjust binding slots as needed for your pipeline layout)

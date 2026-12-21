@@ -107,7 +107,7 @@ type app struct {
 	held *held_rows
 	// The scrollbar, see scrollbar.go
 	scrollbar scrollbar_state
-	// Read the options of kitty.conf for the scrollbar and hyperlinks, nil
+	// Read the options of mist.conf for the scrollbar and hyperlinks, nil
 	// if they are not read again when the window is focused, see kitty_conf.go
 	read_kitty_options func() kitty_options
 	// The hyperlink the mouse is over and the pointer shape shown, see hover.go

@@ -148,12 +148,12 @@ func exit_status_of(ps *os.ProcessState) int {
 }
 
 // terminal_command returns the command line used to run argv in a terminal.
-// If waiting is true and the terminal is kitty, kitty is made to quit when
+// If waiting is true and the terminal is mist, mist is made to quit when
 // argv exits, even on macOS, where it otherwise keeps running with no
 // windows, and if use_exit_status is also true, to exit with the exit status
 // of argv. Other terminals are run as is.
 func (s *Settings) terminal_command(argv []string, waiting, use_exit_status bool) ([]string, error) {
-	if s.Terminal == "" || s.Terminal == "kitty" {
+	if s.Terminal == "" || s.Terminal == "mist" {
 		ans := []string{utils.KittyExe()}
 		if waiting && runtime.GOOS == "darwin" {
 			ans = append(ans, "-o", "macos_quit_when_last_window_closed=yes")
@@ -423,7 +423,7 @@ func ask_in_panel(opts *Options, settings *Settings, targets []Target, extra_arg
 	}
 	raw, err := os.ReadFile(output_path)
 	if err != nil {
-		return nil, fmt.Errorf("the chooser in the kitty panel did not produce any output: %w", err)
+		return nil, fmt.Errorf("the chooser in the mist panel did not produce any output: %w", err)
 	}
 	var output struct {
 		Choice          *Choice `json:"choice"`
@@ -433,7 +433,7 @@ func ask_in_panel(opts *Options, settings *Settings, targets []Target, extra_arg
 		ActivationToken string  `json:"activation_token"`
 	}
 	if err = json.Unmarshal(raw, &output); err != nil {
-		return nil, fmt.Errorf("the chooser in the kitty panel produced invalid output: %w", err)
+		return nil, fmt.Errorf("the chooser in the mist panel produced invalid output: %w", err)
 	}
 	switch {
 	case output.Error != "":

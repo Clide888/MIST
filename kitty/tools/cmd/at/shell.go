@@ -99,7 +99,7 @@ func shell_loop(rl *readline.Readline, kill_if_signaled bool) (int, error) {
 
 func show_basic_help() {
 	output := strings.Builder{}
-	fmt.Fprintln(&output, "Control kitty by sending it commands.")
+	fmt.Fprintln(&output, "Control mist by sending it commands.")
 	fmt.Fprintln(&output)
 	fmt.Fprintln(&output, formatter.Title("Commands")+":")
 	r := EntryPoint(cli.NewRootCommand())
@@ -191,7 +191,7 @@ func completions(before_cursor, after_cursor string) (ans *cli.Completions) {
 		x.ShortDescription = desc
 	}
 	add_sc("help", "Show help")
-	add_sc("exit", "Exit the kitty shell")
+	add_sc("exit", "Exit the mist shell")
 	root.Validate()
 	ans = root.GetCompletions(argv, nil)
 	ans.CurrentWordIdx = position_of_last_arg - len(prefix)
@@ -205,13 +205,13 @@ func shell_main(cmd *cli.Command, args []string) (int, error) {
 	}
 	running_shell = true
 	formatter = markup.New(true)
-	fmt.Println("Welcome to the kitty shell!")
+	fmt.Println("Welcome to the mist shell!")
 	fmt.Println("Use", formatter.Green("help"), "for assistance or", formatter.Green("exit"), "to quit.")
-	if atwid := os.Getenv("KITTY_SHELL_ACTIVE_WINDOW_ID"); atwid != "" {
+	if atwid := os.Getenv("MIST_SHELL_ACTIVE_WINDOW_ID"); atwid != "" {
 		amsg := "Previously active window id: " + atwid
-		os.Unsetenv("KITTY_SHELL_ACTIVE_WINDOW_ID")
-		if attid := os.Getenv("KITTY_SHELL_ACTIVE_TAB_ID"); attid != "" {
-			os.Unsetenv("KITTY_SHELL_ACTIVE_TAB_ID")
+		os.Unsetenv("MIST_SHELL_ACTIVE_WINDOW_ID")
+		if attid := os.Getenv("MIST_SHELL_ACTIVE_TAB_ID"); attid != "" {
+			os.Unsetenv("MIST_SHELL_ACTIVE_TAB_ID")
 			amsg += " and tab id: " + attid
 		}
 		fmt.Println(amsg)

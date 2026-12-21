@@ -120,8 +120,8 @@ copy --exclude **/w.* --exclude **/r d1
                 if os.path.exists('/usr/share/misc/terminfo.cdb'):
                     tname += '.cdb'
                 self.assertTrue(os.path.lexists(f'{remote_home}/{tname}/78'))
-                self.assertTrue(os.path.exists(f'{remote_home}/{tname}/78/xterm-kitty'))
-                self.assertTrue(os.path.exists(f'{remote_home}/{tname}/x/xterm-kitty'))
+                self.assertTrue(os.path.exists(f'{remote_home}/{tname}/78/xterm-mist'))
+                self.assertTrue(os.path.exists(f'{remote_home}/{tname}/x/xterm-mist'))
                 for w in ('simple-file', 'a/sfa', 's2'):
                     with open(os.path.join(remote_home, w)) as f:
                         self.ae(f.read(), simple_data)
@@ -137,8 +137,8 @@ copy --exclude **/w.* --exclude **/r d1
                 contents.discard('.zshrc')  # added by check_bootstrap()
                 # depending on platform one of these is a symlink and hence
                 # isn't in contents
-                contents.discard(f'{tname}/x/xterm-kitty')
-                contents.discard(f'{tname}/78/xterm-kitty')
+                contents.discard(f'{tname}/x/xterm-mist')
+                contents.discard(f'{tname}/78/xterm-mist')
                 self.ae(
                     contents,
                     {
@@ -158,7 +158,7 @@ copy --exclude **/w.* --exclude **/r d1
                         '.local/share/kitty-ssh-kitten/kitty/bin/kitten',
                     },
                 )
-                self.ae(len(glob.glob(f'{remote_home}/{tname}/*/xterm-kitty')), 2)
+                self.ae(len(glob.glob(f'{remote_home}/{tname}/*/xterm-mist')), 2)
 
     def test_ssh_copy_home_prefix(self):
         for sh in self.all_possible_sh:

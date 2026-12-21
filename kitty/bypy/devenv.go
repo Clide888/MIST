@@ -226,6 +226,13 @@ func chdir_to_base() {
 }
 
 func dependencies_for_docs() {
+	// Bootstrap the full dependency bundle first when this tree has not been
+	// built yet (a fresh clone/zip has no dependencies/ folder and no bundled
+	// python) — otherwise downloading get-pip.py and running the bundled
+	// python both fail.
+	if _, err := os.Stat(filepath.Join(root_dir(), "bin", "python")); err != nil {
+		dependencies(nil)
+	}
 	fmt.Println("Downloading get-pip.py")
 	rq, err := http.Get("https://bootstrap.pypa.io/get-pip.py")
 	if err != nil {
@@ -361,7 +368,7 @@ func dependencies(args []string) {
 		exit(err)
 	}
 
-	fmt.Println(`Dependencies downloaded. Now build kitty with: ./dev.sh build`)
+	fmt.Println(`Dependencies downloaded. Now build mist with: ./dev.sh build`)
 }
 
 // }}}
@@ -415,11 +422,11 @@ func build(args []string) {
 		fmt.Fprintln(os.Stderr, "The following build command failed:", python, strings.Join(args, " "))
 		exit(err)
 	}
-	fmt.Println("Build successful. Run kitty as: kitty/launcher/kitty")
+	fmt.Println("Build successful. Run mist as: kitty/launcher/mist")
 }
 
 func docs(args []string) {
-	setup_to_run_python()
+	python := setup_build_env()
 	nf := flag.NewFlagSet("deps", flag.ExitOnError)
 	livereload := nf.Bool("live-reload", false, "build the docs and make them available via s local server with live reloading for ease of development")
 	failwarn := nf.Bool("fail-warn", false, "make warnings fatal when building the docs")
@@ -427,6 +434,12 @@ func docs(args []string) {
 		exit(err)
 	}
 	exe := filepath.Join(root_dir(), "bin", "sphinx-build")
+	if _, err := os.Stat(exe); err != nil {
+		// installs the doc requirements (bootstrapping the dependency
+		// bundle first if this tree has not been built yet)
+		dependencies_for_docs()
+	}
+	ensure_built(python)
 	aexe := filepath.Join(root_dir(), "bin", "sphinx-autobuild")
 	target := "docs"
 
@@ -447,9 +460,108 @@ func docs(args []string) {
 	fmt.Println("docs successfully built")
 }
 
+func run_tool(exe string, args ...string) {
+	c := exec.Command(exe, args...)
+	c.Stdout = os.Stdout
+	c.Stderr = os.Stderr
+	if err := c.Run(); err != nil {
+		exit(fmt.Errorf("Failed to run '%s' with error: %w",
+			strings.Join(append([]string{exe}, args...), " "), err))
+	}
+}
+
+// Packager tools must not see the build environment: LD_LIBRARY_PATH
+// pointing at the bundled libraries makes every system tool rpmbuild runs
+// (grep, find, mkdir, …) load them and print "no version information
+// available" warnings on stderr — and rpm's check-buildroot appends both
+// stdout AND stderr of grep to its capture file, so any warning is
+// mistaken for a path leak and aborts the build.
+// Shared setup for commands that may need to build things: chdir into the
+// kitty checkout, ensure the dependency bundle exists, set up the
+// environment for the bundled python and return its path.
+func setup_build_env() string {
+	chdir_to_base()
+	if _, err := os.Stat(folder); err != nil {
+		dependencies(nil)
+	}
+	root := root_dir()
+	os.Setenv("DEVELOP_ROOT", root)
+	os.Setenv("SLANGC", filepath.Join(root, "bin", "slangc"))
+	prepend("PKG_CONFIG_PATH", filepath.Join(root, "lib", "pkgconfig"))
+	if runtime.GOOS == "darwin" {
+		os.Setenv("PKGCONFIG_EXE", filepath.Join(root, "bin", "pkg-config"))
+	}
+	return setup_to_run_python()
+}
+
+// docs/conf.py imports kitty.fast_data_types — the compiled C extension —
+// so the docs cannot be built until the extension is.
+func ensure_built(python string) {
+	matches, err := filepath.Glob(filepath.Join("kitty", "fast_data_types*.so"))
+	if err != nil {
+		exit(err)
+	}
+	if len(matches) == 0 {
+		fmt.Println("The C extension is not built yet, running setup.py develop ...")
+		run_tool(python, "setup.py", "develop")
+	}
+}
+
+// package() builds the documentation itself with a plain `make docs` when
+// docs/_build/html is missing. That runs whatever sphinx-build is on PATH,
+// which inherits PYTHONHOME pointing at the bundled python — if the system
+// python version differs, the interpreter dies at startup with
+// "Fatal Python error: Failed to import encodings module". Build the docs
+// here first with the bundled sphinx-build (exactly like `./dev.sh docs`
+// does), so package() finds them and skips its own broken build.
+func ensure_docs(python string) {
+	for _, p := range []string{
+		filepath.Join("docs", "_build", "html"),
+		filepath.Join("docs", "_build", "man"),
+	} {
+		if _, err := os.Stat(p); err != nil {
+			sphinx := filepath.Join(root_dir(), "bin", "sphinx-build")
+			if _, err := os.Stat(sphinx); err != nil {
+				fmt.Println("Installing documentation dependencies ...")
+				dependencies_for_docs()
+			}
+			ensure_built(python)
+			run_tool("make", "docs", "SPHINXBUILD="+sphinx)
+			return
+		}
+	}
+}
+
+// stage builds an FHS install tree (bin/, lib/kitty/, share/) at the given
+// prefix inside dist/ (default dist/stage) using setup.py linux-package.
+// The Makefile's install target copies the result to $(PREFIX).
+func stage(args []string) {
+	if runtime.GOOS != "linux" {
+		exit("Staging is only supported on Linux")
+	}
+	prefix := filepath.Join("dist", "stage")
+	if len(args) > 0 {
+		prefix = args[0]
+	}
+	if !strings.HasPrefix(prefix, "dist/") || strings.Contains(prefix, "..") {
+		exit("The stage prefix must be a path inside dist/ (e.g. dist/stage), got: " + prefix)
+	}
+	python := setup_build_env()
+	ensure_docs(python)
+	if err := os.RemoveAll(prefix); err != nil {
+		exit(err)
+	}
+	run_tool(python, "setup.py", "linux-package", "--prefix", prefix)
+	abs, err := filepath.Abs(prefix)
+	if err != nil {
+		exit(err)
+	}
+	fmt.Println("Staged install tree at:", abs)
+}
+
 func main() {
 	if len(os.Args) < 2 {
-		exit(`Expected "deps" or "build" subcommands`)
+		exit(`Expected "deps", "build", "docs" or "stage" subcommands`)
 	}
 	switch os.Args[1] {
 	case "deps":
@@ -458,9 +570,12 @@ func main() {
 		build(os.Args[2:])
 	case "docs":
 		docs(os.Args[2:])
+	case "stage":
+		stage(os.Args[2:])
 	case "-h", "--help":
-		fmt.Fprintln(os.Stderr, "Usage: ./dev.sh [build|deps|docs] [options...]")
+		fmt.Fprintln(os.Stderr, `Usage: ./dev.sh [build|deps|docs|stage] [options...]
+stage builds an FHS install tree for 'make install' (see the Makefile)`)
 	default:
-		exit(`Expected "deps" or "build" subcommands`)
+		exit(`Expected "deps", "build", "docs" or "stage" subcommands`)
 	}
 }

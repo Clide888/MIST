@@ -25,7 +25,7 @@ from typing import (
     Union,
 )
 
-from .child import ProcessDesc
+from .child import ProcessDesc, process_data_cache
 from .cli_stub import CLIOptions, SaveAsSessionOptions
 from .clipboard import ClipboardRequestManager, set_clipboard_string
 from .colors import ColorSchemes, SessionColorSchemes, parse_color_scheme_variants
@@ -233,12 +233,12 @@ class CwdRequest:
                         'PATH',
                         'PWD',
                         'OLDPWD',
-                        'KITTY_INSTALLATION_DIR',
+                        'MIST_INSTALLATION_DIR',
                         'HOSTNAME',
                         'SSH_AUTH_SOCK',
                         'SSH_AGENT_PID',
-                        'KITTY_STDIO_FORWARDED',
-                        'KITTY_PUBLIC_KEY',
+                        'MIST_STDIO_FORWARDED',
+                        'MIST_PUBLIC_KEY',
                         'TERMINFO',
                         'XDG_RUNTIME_DIR',
                         'XDG_VTNR',
@@ -1033,6 +1033,8 @@ class Window:
         self.keys_redirected_till_ready_from: int = 0
         self.last_focused_at = 0.0
         self.is_focused: bool = False
+        # Mist: mirrored from screen.set_effects_excluded(); see refresh_effects_exclusion()
+        self.effects_excluded: bool = False
         self.progress = Progress()
         self.program_status = ProgramStatus()
         self.clear_progress_timer: int = 0
@@ -1926,10 +1928,40 @@ class Window:
             log_error(f'Failed to send signal for key to child with err: {err}')
             return False
 
+    def refresh_effects_exclusion(self) -> None:
+        """Mist: re-evaluate whether the foreground process suppresses effects.
+
+        Reuses the existing PTY/process infrastructure: Child.get_pid_for_cwd()
+        does tcgetpgrp() on this session's own PTY master and resolves the
+        foreground process group through the shared, cached process-group map,
+        then cmdline_of_pid() reads just that one process. Strictly read-only;
+        called on focus changes and from Boss's periodic refresh timer.
+        """
+        if self.destroyed:
+            return
+        names = get_options().excluded_processes
+        excl = False
+        if names:
+            prev = process_data_cache.start_caching()
+            try:
+                with suppress(Exception):
+                    pid = self.child.get_pid_for_cwd()
+                    if pid is not None:
+                        cmdline = self.child.cmdline_of_pid(pid)
+                        if cmdline:
+                            excl = os.path.basename(cmdline[0]) in names or cmdline[0] in names
+            finally:
+                process_data_cache.stop_caching(prev)
+        if excl != self.effects_excluded:
+            self.effects_excluded = excl
+            self.screen.set_effects_excluded(excl)
+
     def focus_changed(self, focused: bool) -> None:
         if self.destroyed or self.ignore_focus_changes or self.is_focused == focused:
             return
         self.is_focused = focused
+        if focused:
+            self.refresh_effects_exclusion()
         call_watchers(weakref.ref(self), 'on_focus_change', {'focused': focused})
         for c in self.actions_on_focus_change:
             try:
@@ -2204,7 +2236,7 @@ class Window:
             import subprocess
 
             env = self.child.foreground_environ
-            env['KITTY_CHILD_CMDLINE'] = ' '.join(map(shlex.quote, self.child.cmdline))
+            env['MIST_CHILD_CMDLINE'] = ' '.join(map(shlex.quote, self.child.cmdline))
             subprocess.Popen(cb, env=env, cwd=self.child.foreground_cwd, preexec_fn=clear_handled_signals)
         # Mark as needing attention unless the user is looking at this window,
         # which requires both that it be the active window and that its OS
@@ -2522,7 +2554,7 @@ class Window:
         delattr(self.screen.color_profile, 'cursor_color')
 
     def send_cmd_response(self, response: Any) -> None:
-        self.screen.send_escape_code_to_child(ESC_DCS, '@kitty-cmd' + json.dumps(response))
+        self.screen.send_escape_code_to_child(ESC_DCS, '@mist-cmd' + json.dumps(response))
 
     def file_transmission(self, data: memoryview) -> None:
         self.file_transmission_control.handle_serialized_command(data)
@@ -2567,7 +2599,7 @@ class Window:
 
             nm = get_boss().notification_manager
             cmd = nm.create_notification_cmd()
-            cmd.title = 'kitty'
+            cmd.title = 'mist'
             s = self.last_cmd_cmdline.replace('\\\n', ' ')
             cmd.body = f'Command {s} finished with status: {exit_status}.\nClick to focus.'
             cmd.only_when = OnlyWhen(when)
@@ -3038,12 +3070,12 @@ class Window:
         if not ser_opts.use_foreground_process:
             return SerializedChild()
         if kssh_cmdline := self.ssh_kitten_cmdline():
-            remove_env_var_from_cmdline('KITTY_SI_RUN_COMMAND_AT_STARTUP', kssh_cmdline)
+            remove_env_var_from_cmdline('MIST_SI_RUN_COMMAND_AT_STARTUP', kssh_cmdline)
             if self.at_prompt:
                 if self.screen.last_reported_cwd:
                     set_cwd_in_cmdline(path_from_osc7_url(self.screen.last_reported_cwd), kssh_cmdline)
             elif self.last_cmd_cmdline:
-                set_single_env_var_in_cmdline('KITTY_SI_RUN_COMMAND_AT_STARTUP', self.last_cmd_cmdline, kssh_cmdline)
+                set_single_env_var_in_cmdline('MIST_SI_RUN_COMMAND_AT_STARTUP', self.last_cmd_cmdline, kssh_cmdline)
             return SerializedChild(cmd_at_shell_startup=kssh_cmdline)
         if self.at_prompt:
             return SerializedChild()
@@ -3106,7 +3138,7 @@ class Window:
         if self.creation_spec:
             if self.creation_spec.env:
                 for k, v in self.creation_spec.env:
-                    if k not in ('KITTY_PIPE_DATA',):
+                    if k not in ('MIST_PIPE_DATA',):
                         # Environment values are expanded again when launching the child.
                         ans.append(f'--env={k}={escape_session_value(v)}')
             for cs in self.creation_spec.colors:

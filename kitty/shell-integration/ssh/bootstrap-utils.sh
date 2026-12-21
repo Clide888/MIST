@@ -30,9 +30,9 @@ mv_files_and_dirs() {
 compile_terminfo() {
     tname=".terminfo"
     # Ensure the 78 dir is present
-    if [ ! -f "$1/$tname/78/xterm-kitty" ]; then
+    if [ ! -f "$1/$tname/78/xterm-mist" ]; then
         command mkdir -p "$1/$tname/78"
-        command ln -sf "../x/xterm-kitty" "$1/$tname/78/xterm-kitty"
+        command ln -sf "../x/xterm-mist" "$1/$tname/78/xterm-mist"
     fi
 
     if [ -e "/usr/share/misc/terminfo.cdb" ]; then
@@ -42,8 +42,8 @@ compile_terminfo() {
         if [ -x "/usr/pkg/bin/tic" ]; then
             /usr/pkg/bin/tic -x -o "$1/$tname" "$1/.terminfo/kitty.terminfo" 2>/dev/null
         fi
-        if [ ! -e "$1/$tname/x/xterm-kitty" ]; then
-            command ln -sf "../../.terminfo.cdb" "$1/$tname/x/xterm-kitty"
+        if [ ! -e "$1/$tname/x/xterm-mist" ]; then
+            command ln -sf "../../.terminfo.cdb" "$1/$tname/x/xterm-mist"
         fi
         tname=".terminfo.cdb"
     fi
@@ -116,7 +116,7 @@ exec_zsh_with_integration() {
     if [ -z "$zdotdir" ]; then
         zdotdir=~
     else
-        export KITTY_ORIG_ZDOTDIR="$zdotdir"
+        export MIST_ORIG_ZDOTDIR="$zdotdir"
     fi
     # dont prevent zsh-newuser-install from running
     if [ -f "$zdotdir/.zshrc" -o -f "$zdotdir/.zshenv" -o -f "$zdotdir/.zprofile" -o -f "$zdotdir/.zlogin" ]; then
@@ -124,7 +124,7 @@ exec_zsh_with_integration() {
         exec "$login_shell" "-l"
     fi
     # ensure this is not propagated
-    unset KITTY_ORIG_ZDOTDIR
+    unset MIST_ORIG_ZDOTDIR
 }
 
 exec_fish_with_integration() {
@@ -133,16 +133,16 @@ exec_fish_with_integration() {
     else
         export XDG_DATA_DIRS="$shell_integration_dir:$XDG_DATA_DIRS"
     fi
-    export KITTY_FISH_XDG_DATA_DIR="$shell_integration_dir"
+    export MIST_FISH_XDG_DATA_DIR="$shell_integration_dir"
     exec "$login_shell" "-l"
 }
 
 exec_bash_with_integration() {
     export ENV="$shell_integration_dir/bash/kitty.bash"
-    export KITTY_BASH_INJECT="1"
+    export MIST_BASH_INJECT="1"
     if [ -z "$HISTFILE" ]; then
         export HISTFILE="$HOME/.bash_history"
-        export KITTY_BASH_UNEXPORT_HISTFILE="1"
+        export MIST_BASH_UNEXPORT_HISTFILE="1"
     fi
     exec "$login_shell" "--login" "--posix"
 }
@@ -173,17 +173,17 @@ execute_sh_with_posix_env() {
     sh_script="$sh_dir/login_shell_env.sh"
     # Source /etc/profile, ~/.profile, and then check and source ENV
     printf "%s" '
-if [ -n "$KITTY_SH_INJECT" ]; then
-    unset ENV; unset KITTY_SH_INJECT
+if [ -n "$MIST_SH_INJECT" ]; then
+    unset ENV; unset MIST_SH_INJECT
     _ksi_safe_source() { [ -f "$1" -a -r "$1" ] || return 1; . "$1"; return 0; }
-    [ -n "$KITTY_SH_POSIX_ENV" ] && export ENV="$KITTY_SH_POSIX_ENV"
-    unset KITTY_SH_POSIX_ENV
+    [ -n "$MIST_SH_POSIX_ENV" ] && export ENV="$MIST_SH_POSIX_ENV"
+    unset MIST_SH_POSIX_ENV
     _ksi_safe_source "/etc/profile"; _ksi_safe_source "${HOME-}/.profile"
     [ -n "$ENV" ] && _ksi_safe_source "$ENV"
     unset -f _ksi_safe_source
 fi' > "$sh_script"
-    export KITTY_SH_INJECT="1"
-    [ -n "$ENV" ] && export KITTY_SH_POSIX_ENV="$ENV"
+    export MIST_SH_INJECT="1"
+    [ -n "$ENV" ] && export MIST_SH_POSIX_ENV="$ENV"
     export ENV="$sh_script"
     exec "$login_shell"
 }
@@ -232,16 +232,16 @@ prepare_for_exec() {
 }
 
 exec_login_shell() {
-    case "$KITTY_SHELL_INTEGRATION" in
+    case "$MIST_SHELL_INTEGRATION" in
         ("")
             # only blanks or unset
-            unset KITTY_SHELL_INTEGRATION
+            unset MIST_SHELL_INTEGRATION
             ;;
         (*)
             # not blank
-            printf "%s" "$KITTY_SHELL_INTEGRATION" | command grep -q '\bno-rc\b' || exec_with_shell_integration
+            printf "%s" "$MIST_SHELL_INTEGRATION" | command grep -q '\bno-rc\b' || exec_with_shell_integration
             # either no-rc or exec failed
-            unset KITTY_SHELL_INTEGRATION
+            unset MIST_SHELL_INTEGRATION
             ;;
     esac
 

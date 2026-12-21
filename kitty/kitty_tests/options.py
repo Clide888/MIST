@@ -38,6 +38,55 @@ class TestConfParsing(BaseTest):
     def test_render_interval(self):
         render_interval_parsing(self)
 
+    def test_adaptive_scaling(self):
+        from kitty.config import load_config
+        from kitty.layout.base import _adaptive_scale
+
+        def p(*lines, bad_line_num=0):
+            bad = []
+            opts = load_config(overrides=lines, accumulate_bad_lines=bad)
+            self.ae(len(bad), bad_line_num)
+            return opts
+
+        # Sensible defaults per the specification
+        opts = p()
+        self.assertTrue(opts.enabled)
+        self.ae(opts.reference_width, 1200)
+        self.ae(opts.minimum_scale, 0.65)
+        self.ae(opts.maximum_scale, 1.0)
+        self.ae(opts.transition_duration, 150)
+        # Section headers mirror the documented sections and are accepted
+        opts = p('[adaptive_scaling]', 'enabled no', 'reference_width 900', 'minimum_scale 0.75')
+        self.assertFalse(opts.enabled)
+        self.ae(opts.reference_width, 900)
+        self.ae(opts.minimum_scale, 0.75)
+        # Validation: out-of-range values are rejected, defaults are kept
+        self.ae(p('minimum_scale 0.05', bad_line_num=1).minimum_scale, 0.65)
+        self.ae(p('maximum_scale 9', bad_line_num=1).maximum_scale, 1.0)
+        self.ae(p('reference_width 0', bad_line_num=1).reference_width, 1200)
+        self.ae(p('reference_width abc', bad_line_num=1).reference_width, 1200)
+        self.ae(p('transition_duration -5', bad_line_num=1).transition_duration, 150)
+        # to_bool is lenient (as for every boolean option): anything but
+        # y/yes/true parses as false rather than erroring
+        self.ae(p('enabled maybe').enabled, False)
+        # Scale math: width is the only input, clamped, never above the
+        # configured maximum (100% by default)
+        o = p()
+        self.ae(_adaptive_scale(1200, o), 1.0)  # exactly the reference width
+        self.ae(_adaptive_scale(2400, o), 1.0)  # wider: never upscale
+        self.ae(_adaptive_scale(600, o), 0.5)  # 600/1200
+        self.ae(_adaptive_scale(400, o), 0.65)  # clamped to the minimum
+        self.ae(_adaptive_scale(0, o), 1.0)  # invalid width: identity
+        self.ae(_adaptive_scale(600, p('enabled no')), 1.0)  # disabled: identity
+        # Height is never an input — only the width argument is consulted
+        self.ae(_adaptive_scale(1199, o), 1199 / 1200)
+        # Explicitly configured limits are honoured
+        o2 = p('maximum_scale 1.5', 'reference_width 1000')
+        self.ae(_adaptive_scale(1200, o2), 1.2)  # upscale allowed when configured
+        self.ae(_adaptive_scale(2000, o2), 1.5)  # ...but still capped
+        o3 = p('minimum_scale 0.8')
+        self.ae(_adaptive_scale(500, o3), 0.8)
+
     def test_cursor_trail_start_threshold(self):
         from kitty.options.utils import cursor_trail_start_threshold as c
 
@@ -529,7 +578,7 @@ def launcher(self):
         if launch_services:
             env['KITTY_LAUNCHED_BY_LAUNCH_SERVICES'] = '1'
         if config_dir:
-            env['KITTY_CONFIG_DIRECTORY'] = config_dir
+            env['MIST_CONFIG_DIRECTORY'] = config_dir
         cp = subprocess.run([kexe, '+testing-launcher-code'] + args, env=env, stdout=subprocess.PIPE)
         self.assertEqual(cp.returncode, 0)
         ans = {}

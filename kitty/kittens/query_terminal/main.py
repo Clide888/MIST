@@ -21,7 +21,7 @@ class Query:
 
     @property
     def query_name(self) -> str:
-        return self.override_query_name or f'kitty-query-{self.name}'
+        return self.override_query_name or f'mist-query-{self.name}'
 
     def __init__(self) -> None:
         self.encoded_query_name = hexlify(self.query_name.encode('utf-8')).decode('ascii')
@@ -84,7 +84,7 @@ class TerminalVersion(Query):
 @query
 class AllowHyperlinks(Query):
     name: str = 'allow_hyperlinks'
-    help_text: str = 'The config option :opt:`allow_hyperlinks` in :file:`kitty.conf` for allowing hyperlinks can be :code:`yes`, :code:`no` or :code:`ask`'
+    help_text: str = 'The config option :opt:`allow_hyperlinks` in :file:`mist.conf` for allowing hyperlinks can be :code:`yes`, :code:`no` or :code:`ask`'
 
     @staticmethod
     def get_result(opts: Options, window_id: int, os_window_id: int) -> str:
@@ -232,7 +232,7 @@ class BackgroundOpacity(Query):
 @query
 class ClipboardControl(Query):
     name: str = 'clipboard_control'
-    help_text: str = 'The config option :opt:`clipboard_control` in :file:`kitty.conf` for allowing reads/writes to/from the clipboard'
+    help_text: str = 'The config option :opt:`clipboard_control` in :file:`mist.conf` for allowing reads/writes to/from the clipboard'
 
     @staticmethod
     def get_result(opts: Options, window_id: int, os_window_id: int) -> str:
@@ -242,7 +242,7 @@ class ClipboardControl(Query):
 @query
 class OSName(Query):
     name: str = 'os_name'
-    help_text: str = f'The name of the OS the terminal is running on. kitty returns values: {", ".join(sorted(get_args(OSNames)))}'
+    help_text: str = f'The name of the OS the terminal is running on. mist returns values: {", ".join(sorted(get_args(OSNames)))}'
 
     @staticmethod
     def get_result(opts: Options, window_id: int, os_window_id: int) -> OSNames:
@@ -279,7 +279,7 @@ The output is lines of the form::
 
     query: data
 
-If a particular :italic:`query` is unsupported by the running kitty version, the
+If a particular :italic:`query` is unsupported by the running mist version, the
 :italic:`data` will be blank.
 
 Note that when calling this from another program, be very careful not to perform

@@ -37,7 +37,7 @@ const PORTAL_ACCENT_COLOR_KEY = "accent-color"
 const PORTAL_CONTRAST_KEY = "contrast"
 const PORTAL_INTERFACE_NAMESPACE = "org.gnome.desktop.interface"
 const PORTAL_ICON_THEME_KEY = "icon-theme"
-const PORTAL_BUS_NAME = "org.freedesktop.impl.portal.desktop.kitty"
+const PORTAL_BUS_NAME = "org.freedesktop.impl.portal.desktop.mist"
 const DESKTOP_OBJECT_PATH = "/org/freedesktop/portal/desktop"
 const SETTINGS_INTERFACE = "org.freedesktop.impl.portal.Settings"
 const FILE_CHOOSER_INTERFACE = "org.freedesktop.impl.portal.FileChooser"
@@ -410,7 +410,7 @@ func patch_portals_conf(text []byte) []byte {
 			in_preferred = sl == "[preferred]"
 			lines = append(lines, line)
 			for _, iface := range AllPortalInterfaces() {
-				lines = append(lines, iface+"=kitty;*")
+				lines = append(lines, iface+"=mist;*")
 			}
 			patched = true
 		} else if in_preferred {
@@ -431,7 +431,7 @@ func patch_portals_conf(text []byte) []byte {
 		// the file was empty or did not contain a section
 		lines = append(lines, "[preferred]")
 		for _, iface := range AllPortalInterfaces() {
-			lines = append(lines, iface+"=kitty;*")
+			lines = append(lines, iface+"=mist;*")
 		}
 	}
 
@@ -479,7 +479,7 @@ Interfaces=%s;
 `, PORTAL_BUS_NAME, strings.Join(AllPortalInterfaces(), ";"))), 0o644); err != nil {
 		return err
 	}
-	fmt.Println("Wrote kitty portal definition to:", portals_defn)
+	fmt.Println("Wrote mist portal definition to:", portals_defn)
 	dbus_service_dir := ""
 	for _, x := range WritableDataDirs() {
 		q := filepath.Join(x, "dbus-1", "services")
@@ -512,7 +512,7 @@ Exec=%s
 `, PORTAL_BUS_NAME, exec_line)), 0o644); err != nil {
 		return err
 	}
-	fmt.Println("Wrote kitty DBUS activation service file to:", dbus_service_defn)
+	fmt.Println("Wrote mist DBUS activation service file to:", dbus_service_defn)
 
 	d := os.Getenv("XDG_CURRENT_DESKTOP")
 	cf := os.Getenv("XDG_CONFIG_HOME")
@@ -532,7 +532,7 @@ Exec=%s
 			text := patch_portals_conf(text)
 			if err = os.WriteFile(q, text, 0o644); err == nil {
 				patched_file = q
-				fmt.Printf("Patched %s to use the kitty portals\n", patched_file)
+				fmt.Printf("Patched %s to use the mist portals\n", patched_file)
 				break
 			}
 		}
@@ -545,7 +545,7 @@ Exec=%s
 			return err
 		}
 		patched_file = q
-		fmt.Printf("Created %s to use the kitty portals\n", patched_file)
+		fmt.Printf("Created %s to use the mist portals\n", patched_file)
 	}
 	return
 }
@@ -876,7 +876,7 @@ func (self *Portal) run_kitten_in_panel(handle dbus.ObjectPath, what, size strin
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
 			if err := cmd.Start(); err != nil {
-				log.Printf("cannot run %s as failed to start kitty panel with error: %s", what, err)
+				log.Printf("cannot run %s as failed to start mist panel with error: %s", what, err)
 				return nil
 			}
 			exited := make(chan struct{})
@@ -909,7 +909,7 @@ func (self *Portal) run_kitten_in_panel(handle dbus.ObjectPath, what, size strin
 				self.file_chooser_first_instance_exited = exited
 			case <-exited:
 				unblock_reader()
-				log.Printf("cannot run %s as the kitty panel process exited with %s, check its output above for errors. "+
+				log.Printf("cannot run %s as the mist panel process exited with %s, check its output above for errors. "+
 					"Note that the %s requires the window manager/compositor to support panels, see "+
 					"https://sw.kovidgoyal.net/kitty/kittens/panel/#compatibility-with-various-platforms", what, cmd.ProcessState, what)
 				return nil

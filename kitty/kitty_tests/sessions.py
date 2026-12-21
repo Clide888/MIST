@@ -680,7 +680,7 @@ class TestSessions(BaseTest):
             ('\x1b]52;c;aGVsbG8=\x07', 'ab'),
             ('\x1b]133;A\x1b\\', 'ab'),
             ('\x1b]99;;notification\x1b\\', 'ab'),
-            ('\x1bP@kitty-cmd{"cmd":"ls"}\x1b\\', 'ab'),
+            ('\x1bP@mist-cmd{"cmd":"ls"}\x1b\\', 'ab'),
             ('\x1b_Gf=100;AAAA\x1b\\', 'ab'),
             ('\x1b[2J', 'ab'),
             ('\x1b[?1049h', 'ab'),

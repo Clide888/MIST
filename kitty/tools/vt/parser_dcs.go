@@ -14,7 +14,7 @@ type kitty_dcs_prefix struct {
 	kind   KittyDCSKind
 }
 
-// The @kitty-<kind>| DCS codes, with the | in the prefix, @kitty-cmd{ is
+// The @mist-<kind>| DCS codes, with the | in the prefix, @mist-cmd{ is
 // handled separately
 var kitty_dcs_prefixes = func() (ans []kitty_dcs_prefix) {
 	for _, kind := range []KittyDCSKind{

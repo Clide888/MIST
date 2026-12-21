@@ -79,7 +79,7 @@ class TestRemoteControl(BaseTest):
                 if sys.platform.startswith('linux'):
                     # Abstract sockets have no file and are unaffected. They
                     # are only supported on Linux.
-                    name = f'@kitty-test-listen-{os.getpid()}'
+                    name = f'@mist-test-listen-{os.getpid()}'
                     listen(f'unix:{name}')
                     with self.assertRaises(OSError):
                         listen(f'unix:{name}')

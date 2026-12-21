@@ -53,7 +53,7 @@ class LaunchContext(NamedTuple):
     env: Mapping[str, str]
     # True if argv is the shell configured via the shell option
     is_default_shell: bool
-    # The id of the new window, the same as KITTY_WINDOW_ID in env
+    # The id of the new window, the same as MIST_WINDOW_ID in env
     window_id: int
     # See LaunchRequest.launch_type
     launch_type: str
@@ -165,7 +165,7 @@ def prefix_for_launch(
     if func is None:
         return LaunchPrefix()
     try:
-        window_id = int(env.get('KITTY_WINDOW_ID', '0'))
+        window_id = int(env.get('MIST_WINDOW_ID', '0'))
     except ValueError:
         window_id = 0
     ctx = LaunchContext(

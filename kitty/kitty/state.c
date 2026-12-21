@@ -936,7 +936,12 @@ pyset_borders_rects(PyObject *self UNUSED, PyObject *args) {
         }
         // Borders can extend past the edges of the OS window, for instance when
         // a window's margin is smaller than its border, so clip them to it.
-        const int vw = (int)osw->viewport_width, vh = (int)osw->viewport_height;
+        // The rect is stored in the logical space, whose extent is the
+        // physical viewport divided by the adaptive scale target (the two are
+        // equal unless adaptive scaling shrinks the interface).
+        const float s_t = adaptive_scale_target(osw);
+        const int vw = (int)lroundf((float)osw->viewport_width / (s_t > 0.f ? s_t : 1.f));
+        const int vh = (int)lroundf((float)osw->viewport_height / (s_t > 0.f ? s_t : 1.f));
         r->px.left = MIN(MAX(left, 0), vw);
         r->px.top = MIN(MAX(top, 0), vh);
         r->px.right = MIN(MAX(right, (int)r->px.left), vw);

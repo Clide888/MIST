@@ -636,7 +636,7 @@ class MacOSIntegration(DesktopIntegration):
         from .fast_data_types import cocoa_send_notification
 
         # If the body is not set macos makes the title the body and uses
-        # "kitty" as the title. So use a single space for the body in this
+        # "mist" as the title. So use a single space for the body in this
         # case. Although https://developer.apple.com/documentation/usernotifications/unnotificationcontent/body?language=objc
         # says printf style strings are stripped this does not actually happen, so dont double % for %% escaping.
         body = nc.body or ' '
@@ -658,7 +658,7 @@ class MacOSIntegration(DesktopIntegration):
             self.current_categories = sc
 
         cocoa_send_notification(
-            nc.application_name or 'kitty',
+            nc.application_name or 'mist',
             self.to_ident(desktop_notification_id),
             nc.title,
             body,
@@ -880,7 +880,7 @@ class FreeDesktopIntegration(DesktopIntegration):
         for i, b in enumerate(nc.buttons):
             actions[str(i + 1)] = b
         desktop_notification_id = dbus_send_notification(
-            app_name=nc.application_name or 'kitty',
+            app_name=nc.application_name or 'mist',
             app_icon=app_icon,
             image_path=image_path,
             title=nc.title,
@@ -894,7 +894,7 @@ class FreeDesktopIntegration(DesktopIntegration):
             # Only claim the notification for kitty's desktop file when it
             # does not come from some other named application, as notification
             # servers prefer desktop-entry over app_name for grouping.
-            desktop_entry=kitty_desktop_entry() if nc.application_name in ('', 'kitty') else '',
+            desktop_entry=kitty_desktop_entry() if nc.application_name in ('', 'mist') else '',
         )
         if debug_desktop_integration:
             log_error(f'Requested creation of notification with {desktop_notification_id=} {app_icon=} {image_path=}')

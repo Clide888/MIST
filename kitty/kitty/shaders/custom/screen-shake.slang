@@ -11,7 +11,7 @@
 //
 // A handy use for this is to shake the window when a shell command fails, by
 // having the shell print a BEL character when that happens. Set
-// visual_bell_duration to zero in kitty.conf to disable the builtin visual
+// visual_bell_duration to zero in mist.conf to disable the builtin visual
 // bell flash, the shake is triggered regardless.
 
 import kitty_custom_shader_types;

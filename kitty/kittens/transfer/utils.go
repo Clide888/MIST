@@ -36,7 +36,7 @@ func home_path() string {
 
 func encode_bypass(request_id string, bypass string) (string, error) {
 	q := request_id + ";" + bypass
-	if pkey_encoded := os.Getenv("KITTY_PUBLIC_KEY"); pkey_encoded != "" {
+	if pkey_encoded := os.Getenv("MIST_PUBLIC_KEY"); pkey_encoded != "" {
 		encryption_protocol, pubkey, err := crypto.DecodePublicKey(pkey_encoded)
 		if err != nil {
 			return "", err
@@ -47,7 +47,7 @@ func encode_bypass(request_id string, bypass string) (string, error) {
 		}
 		return fmt.Sprintf("kitty-1:%s", utils.UnsafeBytesToString(encrypted)), nil
 	}
-	return "", fmt.Errorf("KITTY_PUBLIC_KEY env var not set, cannot transmit password securely")
+	return "", fmt.Errorf("MIST_PUBLIC_KEY env var not set, cannot transmit password securely")
 }
 
 func abspath(path string, use_home ...bool) string {

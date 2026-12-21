@@ -170,7 +170,7 @@ func TestCompleteFiles(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("File with a mime type known only to kitty not completed by MimepatCompleter: %#v", c.Groups)
+		t.Fatalf("File with a mime type known only to mist not completed by MimepatCompleter: %#v", c.Groups)
 	}
 }
 

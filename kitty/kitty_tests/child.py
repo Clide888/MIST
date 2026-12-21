@@ -314,7 +314,7 @@ class LaunchWrapperTest(BaseTest):
             return 1234567
 
         boss = SimpleNamespace(encryption_public_key='key', listening_on='', window_id_map={})
-        c = Child(list(argv), cwd, env={'KITTY_WINDOW_ID': '7', **(env or {})}, hold=hold, launch_request=launch_request, **kw)
+        c = Child(list(argv), cwd, env={'MIST_WINDOW_ID': '7', **(env or {})}, hold=hold, launch_request=launch_request, **kw)
         with (
             patch.object(child_module.fast_data_types, 'spawn', spawn),
             patch.object(child_module.fast_data_types, 'get_boss', return_value=boss),
@@ -428,7 +428,7 @@ class LaunchWrapperTest(BaseTest):
             fd = process_exit_token_pipe(token)
             st = os.fstat(fd)
             val = f'{var}={fd}:{st.st_dev}:{st.st_ino}:'
-            env = [f'{k}={v}' for k, v in os.environ.items() if k != var] + ['TERM=xterm-kitty']
+            env = [f'{k}={v}' for k, v in os.environ.items() if k != var] + ['TERM=xterm-mist']
             if stale_pid:
                 env.append(val + '1')
             master, slave = openpty()
@@ -649,7 +649,7 @@ read -r _
         self.ae(ctx.source_window_id, None)
         self.ae(ctx.source_pid, None)
         self.ae(dict(ctx.user_vars), {'a': 'b'})
-        self.ae(ctx.env['KITTY_WINDOW_ID'], '7')
+        self.ae(ctx.env['MIST_WINDOW_ID'], '7')
         self.assertFalse(ctx.is_default_shell)
         self.assertFalse(ctx.hold)
         with self.assertRaises(TypeError):

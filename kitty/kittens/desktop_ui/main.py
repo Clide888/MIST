@@ -64,13 +64,13 @@ use this option, depending on the compositor you are running, the popup window m
 opt(
     '+file_chooser_kitty_conf',
     '',
-    long_text='Path to config file to use for kitty when drawing the file and app chooser windows. Can be specified multiple times. By default, the'
-    ' normal kitty.conf is used. Relative paths are resolved with respect to the kitty config directory.',
+    long_text='Path to config file to use for mist when drawing the file and app chooser windows. Can be specified multiple times. By default, the'
+    ' normal mist.conf is used. Relative paths are resolved with respect to the mist config directory.',
 )
 opt(
     '+file_chooser_kitty_override',
     '',
-    long_text='Override individual kitty configuration options, for the file and app chooser windows.'
+    long_text='Override individual mist configuration options, for the file and app chooser windows.'
     ' Can be specified multiple times. Syntax: :italic:`name=value`. For example: :code:`font_size=20`.',
 )
 

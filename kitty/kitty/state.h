@@ -78,6 +78,11 @@ typedef struct Options {
     int cursor_trail_start_threshold_x;
     int cursor_trail_start_threshold_y;
     bool cursor_trail_only_at_prompt;
+    // Mist typing animations (render layer only), see shaders.c
+    bool typing_animation;
+    float typing_animation_duration, typing_animation_intensity;
+    bool cursor_motion_fade;
+    float cursor_motion_fade_duration;
     unsigned int url_style;
     unsigned int scrollback_pager_history_size;
     bool scrollback_fill_enlarged_window;
@@ -140,6 +145,13 @@ typedef struct Options {
     // rendered scaled to fit the window, see shaders.c draw_cells()
     bool fluid_resize;
     float fluid_resize_smoothing; // ms, time constant for scale smoothing
+    // Width-driven adaptive UI scaling: the whole interface is uniformly
+    // scaled down when the window is narrower than reference_width, see
+    // shaders.c draw_cells() and adaptive_scale_target()
+    bool enabled;
+    int reference_width;         // px, window width at which scale is 1.0
+    float minimum_scale, maximum_scale; // clamps for the scale factor
+    int transition_duration;     // ms, exponential smoothing time constant
     bool close_on_child_death;
     // remap_modifier: modifier_remap[i] is the mask that the modifier at bit i
     // is presented as, or 0 to leave it alone. modifier_remap_mask is the OR of
@@ -489,6 +501,10 @@ typedef struct BorderRects {
     // followed by the rects of each floating window, contiguously
     unsigned int num_base_rects;
     bool is_dirty;
+    // The visual scale / scale target the GPU buffer was last uploaded with;
+    // the rect coordinates are transformed at upload time so a scale change
+    // forces a re-upload even when the layout itself is unchanged.
+    float uploaded_scale, uploaded_s_t;
     ssize_t vao_idx;
 } BorderRects;
 
@@ -704,13 +720,16 @@ typedef struct OSWindow {
     bool viewport_size_dirty, viewport_updated_at_least_once;
     monotonic_t viewport_resized_at;
     LiveResizeInfo live_resize;
-    // Fluid adaptive rendering state (render layer only): the smoothed visual
-    // scale applied to the stale grid during a live resize, see shaders.c
+    // Visual scale state (render layer only): the smoothed uniform scale the
+    // logical picture is rendered with. Driven by fluid resize (stale grid
+    // fitted to the window) and/or width-driven adaptive scaling, see
+    // update_visual_scale() in shaders.c. Zero-initialized: the first update
+    // seeds it with the current adaptive target.
     struct {
-        float scale;   // current smoothed scale
+        float scale;    // current smoothed visual scale
         monotonic_t at; // when scale was last updated
-        bool active;   // whether a fluid resize session has been initialized
-    } fluid;
+        bool active;    // whether smoothing has been initialized
+    } vscale;
     bool has_pending_resizes, shown_once, ignore_resize_events;
     unsigned int redraw_count;
     WindowChromeState last_window_chrome;
@@ -932,6 +951,21 @@ void get_os_window_size(OSWindow *os_window, int *w, int *h, int *fw, int *fh);
 void get_os_window_pos(OSWindow *os_window, int *x, int *y);
 void set_os_window_pos(OSWindow *os_window, int x, int y);
 void get_os_window_content_scale(OSWindow *os_window, double *xdpi, double *ydpi, float *xscale, float *yscale);
+// Width-driven adaptive scaling, implemented in shaders.c:
+// The scale target for the committed viewport: clamp(viewport_width /
+// reference_width, minimum_scale, maximum_scale), 1.0 when disabled.
+float adaptive_scale_target(const OSWindow *os_window);
+// Advance (once per frame, time-based and idempotent within a frame) and
+// return the smoothed visual scale for this OS window. Returns 1.0 without
+// touching state when neither fluid resize nor adaptive scaling applies.
+float update_visual_scale(OSWindow *os_window, monotonic_t now);
+// The visual scale currently in effect (1.0 when no transform applies).
+float current_visual_scale(const OSWindow *os_window);
+// Map a point between the logical coordinate space (in which all window
+// geometry is stored: base cell size, divided by the scale target) and
+// physical framebuffer pixels, using the current visual scale.
+void visual_scale_map_point(const OSWindow *os_window, double *x, double *y);
+void visual_scale_unmap_point(const OSWindow *os_window, double *x, double *y);
 void update_os_window_references(void);
 void mark_os_window_for_close(OSWindow *w, CloseRequest cr);
 void update_os_window_viewport(OSWindow *window, bool notify_boss);
@@ -980,7 +1014,7 @@ ssize_t create_cell_vao(void);
 ssize_t create_border_vao(void);
 void bind_shader_globals_to_current_context(void);
 void upload_gamma_lut(void);
-bool send_cell_data_to_gpu(ssize_t, Screen *, OSWindow *);
+bool send_cell_data_to_gpu(ssize_t, Screen *, OSWindow *, monotonic_t);
 void draw_cells(const WindowRenderData *, OSWindow *, bool, bool, bool, Window *, const Window *, monotonic_t);
 bool update_cursor_trail(CursorTrail *ct, Window *w, monotonic_t now, OSWindow *os_window);
 void send_image_to_gpu(gpu_texture_t *, const void *, int32_t, int32_t, bool, bool, bool, RepeatStrategy);
@@ -1048,7 +1082,7 @@ void dispatch_buffered_keys(Window *w);
 void free_buffered_keys(Window *w);
 bool screen_needs_rendering_in_layers(OSWindow *os_window, Window *w, Screen *screen);
 void setup_os_window_for_rendering(OSWindow *, Tab *, Window *, bool, monotonic_t);
-void draw_cursor_trail_if_needed(Tab *, Window *active_window);
+void draw_cursor_trail_if_needed(Tab *, Window *active_window, OSWindow *os_window);
 monotonic_t update_custom_shader_animations(ShaderAnimEventMask event_mask, monotonic_t now, OSWindow *os_window);
 void init_shader_animation_state(OSWindow *os_window);
 // Whether kitty draws its own progress bars, it does not when they are hidden or

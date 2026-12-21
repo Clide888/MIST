@@ -42,9 +42,9 @@ type BasicColors struct {
 }
 
 func ReadBasicColors() (ans BasicColors, err error) {
-	q := os.Getenv("KITTY_BASIC_COLORS")
+	q := os.Getenv("MIST_BASIC_COLORS")
 	if q == "" {
-		err = fmt.Errorf("No KITTY_BASIC_COLORS env var")
+		err = fmt.Errorf("No MIST_BASIC_COLORS env var")
 	} else {
 		err = json.Unmarshal(utils.UnsafeStringToBytes(q), &ans)
 	}
@@ -55,7 +55,7 @@ func PrepareRootCmd(root *cli.Command) {
 	if RunningAsUI() {
 		root.CallbackOnError = func(cmd *cli.Command, err error, during_parsing bool, exit_code int) int {
 			cli.ShowError(err)
-			os.Stdout.WriteString("\x1bP@kitty-overlay-ready|\x1b\\")
+			os.Stdout.WriteString("\x1bP@mist-overlay-ready|\x1b\\")
 			HoldTillEnter(true)
 			return exit_code
 		}
@@ -69,7 +69,7 @@ func KittenOutputSerializer() func(any) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			return "\x1bP@kitty-kitten-result|" + base85.EncodeToString(data) + "\x1b\\", nil
+			return "\x1bP@mist-kitten-result|" + base85.EncodeToString(data) + "\x1b\\", nil
 		}
 	}
 	return func(what any) (string, error) {

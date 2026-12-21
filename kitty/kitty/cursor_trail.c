@@ -109,6 +109,14 @@ should_skip_cursor_trail_update(CursorTrail *ct, ndc_coords g, OSWindow *os_wind
     return false;
 }
 
+// The slow decay time for the ghost/trail. With cursor_trail enabled its
+// decay options win; otherwise cursor_motion_fade drives a short ghost with a
+// single decay time derived from its duration option.
+static float
+cursor_trail_slow_decay(void) {
+    return OPT(cursor_trail) > 0 ? OPT(cursor_trail_decay_slow) : (float)OPT(cursor_motion_fade_duration) / 1000.f;
+}
+
 static void
 update_cursor_trail_corners(CursorTrail *ct, ndc_coords g, monotonic_t now, OSWindow *os_window, Window *w) {
     // the trail corners move towards the cursor corner at a speed proportional to their distance from the cursor corner.
@@ -116,8 +124,8 @@ update_cursor_trail_corners(CursorTrail *ct, ndc_coords g, monotonic_t now, OSWi
     static const int corner_index[2][4] = {{1, 1, 0, 0}, {0, 1, 1, 0}};
 
     // the decay time for the trail to reach 1/1024 of its distance from the cursor corner
-    float decay_fast = OPT(cursor_trail_decay_fast);
-    float decay_slow = OPT(cursor_trail_decay_slow);
+    float decay_slow = cursor_trail_slow_decay();
+    float decay_fast = OPT(cursor_trail) > 0 ? OPT(cursor_trail_decay_fast) : decay_slow;
 
     if (should_skip_cursor_trail_update(ct, g, os_window, w)) {
         ct->target_updated = false;
@@ -168,13 +176,14 @@ update_cursor_trail_corners(CursorTrail *ct, ndc_coords g, monotonic_t now, OSWi
 static void
 update_cursor_trail_opacity(CursorTrail *ct, Window *w, monotonic_t elapsed) {
     const bool cursor_trail_always_visible = false;
+    const float decay_slow = cursor_trail_slow_decay();
     if (cursor_trail_always_visible) {
         ct->opacity = 1.0f;
     } else if (WD.screen->modes.mDECTCEM) {
-        ct->opacity += (float)monotonic_t_to_s_double(elapsed) / OPT(cursor_trail_decay_slow);
+        ct->opacity += (float)monotonic_t_to_s_double(elapsed) / decay_slow;
         ct->opacity = fminf(ct->opacity, 1.0f);
     } else {
-        ct->opacity -= (float)monotonic_t_to_s_double(elapsed) / OPT(cursor_trail_decay_slow);
+        ct->opacity -= (float)monotonic_t_to_s_double(elapsed) / decay_slow;
         ct->opacity = fmaxf(ct->opacity, 0.0f);
     }
 }

@@ -67,7 +67,7 @@ map(
 
 egr()  # }}}
 
-help_text = 'Change the kitty theme. If no theme name is supplied, run interactively, otherwise change the current theme to the specified theme name.'
+help_text = 'Change the mist theme. If no theme name is supplied, run interactively, otherwise change the current theme to the specified theme name.'
 usage = '[theme name to switch to]'
 OPTIONS = """
 --cache-age
@@ -82,12 +82,12 @@ is not available.
 --reload-in
 default=parent
 choices=none,parent,all
-By default, this kitten will signal only the parent kitty instance it is
+By default, this kitten will signal only the parent mist instance it is
 running in to reload its config, after making changes. Use this option
 to instead either not reload the config at all or in all running
-kitty instances. Note that if you have config autoreload enabled
-in kitty.conf (it is enabled by default) then :code:`parent`
-is the same as :code:`all`, since all kitty instances will detect the config
+mist instances. Note that if you have config autoreload enabled
+in mist.conf (it is enabled by default) then :code:`parent`
+is the same as :code:`all`, since all mist instances will detect the config
 file change and reload automatically.
 
 
@@ -95,16 +95,16 @@ file change and reload automatically.
 type=bool-set
 default=false
 When running non-interactively, dump the specified theme to STDOUT
-instead of changing kitty.conf.
+instead of changing mist.conf.
 
 
 --config-file-name
-default=kitty.conf
+default=mist.conf
 The name or path to the config file to edit. Relative paths are interpreted
-with respect to the kitty config directory. By default the kitty config file,
-kitty.conf is edited. This is most useful if you add :code:`include themes.conf`
-to your kitty.conf and then have the kitten operate only on :file:`themes.conf`,
-allowing :code:`kitty.conf` to remain unchanged.
+with respect to the mist config directory. By default the mist config file,
+mist.conf is edited. This is most useful if you add :code:`include themes.conf`
+to your mist.conf and then have the kitten operate only on :file:`themes.conf`,
+allowing :code:`mist.conf` to remain unchanged.
 """.format
 
 
@@ -119,7 +119,7 @@ elif __name__ == '__doc__':
     cd['usage'] = usage
     cd['options'] = OPTIONS
     cd['help_text'] = help_text
-    cd['short_desc'] = 'Manage kitty color schemes easily'
+    cd['short_desc'] = 'Manage mist color schemes easily'
     cd['args_completion'] = CompletionSpec.from_string('type:special group:complete_themes')
 elif __name__ == '__conf__':
     sys.options_definition = definition  # type: ignore

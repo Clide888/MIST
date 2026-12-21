@@ -12,7 +12,7 @@ import (
 	"github.com/kovidgoyal/kitty/tools/vt"
 )
 
-// A reader of kitty.conf with the lines
+// A reader of mist.conf with the lines
 func kitty_conf_of(lines ...string) kitty_config_reader {
 	return func(handler func(key, val string) error) error {
 		for _, line := range lines {

@@ -37,11 +37,11 @@ func TestScrollbarOptions(t *testing.T) {
 	expected.handle_color = scrollbar_color{kind: scrollbar_color_selection_background}
 	expected.track_color = scrollbar_color{kind: scrollbar_color_rgb, rgb: style.RGBA{Red: 0xff}}
 	if o == nil || *o != expected {
-		t.Fatalf("options read from kitty.conf: %+v", o)
+		t.Fatalf("options read from mist.conf: %+v", o)
 	}
 	// the values that are not valid are reported
 	if err == nil || strings.Count(err.Error(), "\n") != 1 || !strings.Contains(err.Error(), "scrollbar_gap") || !strings.Contains(err.Error(), "nonsense") {
-		t.Fatalf("errors of kitty.conf: %v", err)
+		t.Fatalf("errors of mist.conf: %v", err)
 	}
 	for _, tc := range []struct {
 		setting    Scrollbar_Choice_Type
@@ -57,17 +57,17 @@ func TestScrollbarOptions(t *testing.T) {
 	} {
 		o, err := scrollbar_options_for(tc.setting, kitty_conf("scrollbar "+tc.kitty))
 		if err != nil || (o != nil) != tc.shown || o != nil && o.visibility != tc.visibility {
-			t.Fatalf("scrollbar %v with %s in kitty.conf: %+v", tc.setting, tc.kitty, o)
+			t.Fatalf("scrollbar %v with %s in mist.conf: %+v", tc.setting, tc.kitty, o)
 		}
 	}
-	// a kitty.conf that does not exist, or cannot be read, has the defaults
+	// a mist.conf that does not exist, or cannot be read, has the defaults
 	o, err = scrollbar_options_for(Scrollbar_kitty, func(func(key, val string) error) error { return fs.ErrNotExist })
 	if o == nil || *o != default_scrollbar_options() || err != nil {
-		t.Fatalf("options without kitty.conf: %+v %v", o, err)
+		t.Fatalf("options without mist.conf: %+v %v", o, err)
 	}
 	o, err = scrollbar_options_for(Scrollbar_kitty, func(func(key, val string) error) error { return fs.ErrPermission })
 	if o == nil || *o != default_scrollbar_options() || !errors.Is(err, fs.ErrPermission) {
-		t.Fatalf("options with kitty.conf that cannot be read: %+v %v", o, err)
+		t.Fatalf("options with mist.conf that cannot be read: %+v %v", o, err)
 	}
 	if o.hover_matters() == false {
 		t.Fatal("the hover width of the defaults does not matter")

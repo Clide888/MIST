@@ -469,12 +469,13 @@ change_live_resize_state(OSWindow *w, bool in_progress) {
     if (in_progress != w->live_resize.in_progress) {
         w->live_resize.in_progress = in_progress;
         w->live_resize.num_of_resize_events = 0;
-        // Fluid adaptive rendering: each live resize session starts its visual
-        // scale from 1.0 (the previously rendered size) and is re-initialized
-        // on the first fluid draw; ending the session snaps back to normal.
-        w->fluid.active = false;
-        w->fluid.scale = 1.f;
-        w->fluid.at = 0;
+        // Visual scale smoothing is re-armed for each live resize session: the
+        // first draw of the session seeds it with the current adaptive scale
+        // target (1.0 when adaptive scaling is off), so the transition starts
+        // from the size the content was last rendered at. The scale value
+        // itself is kept so an adaptive transition continues smoothly.
+        w->vscale.active = false;
+        w->vscale.at = 0;
         // During a live resize the window contents must be presented
         // immediately, without waiting for the next vertical blank
         gpu_surface_t orig_surface = make_os_window_context_current(w);
@@ -586,7 +587,7 @@ static_assert(
     "Options.modifier_remap is indexed by modifier bit position, it must cover every GLFW modifier");
 
 #ifdef __APPLE__
-// Map a modifier named in kitty.conf back to the physical modifier that now
+// Map a modifier named in mist.conf back to the physical modifier that now
 // produces it (for the macOS menu bar). Unlike apply_modifier_remap() this is not
 // always possible, so it reports failure rather than guessing: false when more
 // than one source maps onto these modifiers, or when a requested modifier has
@@ -698,6 +699,13 @@ set_os_window_mouse_position(OSWindow *window, double x, double y) {
     window->mouse_x = x * window->viewport_x_ratio;
     window->mouse_y = y * window->viewport_y_ratio;
     map_pointer_position(window, &window->mouse_x, &window->mouse_y);
+    // When adaptive scaling is on the interface is rendered scaled, so the
+    // physical framebuffer position must be inverse-mapped back into the
+    // logical space that all geometry, cell and mouse consumers use. This is
+    // the identity unless a scale actually applies. With adaptive scaling
+    // off the stored position is exactly what it has always been (the
+    // historical fluid-resize mouse behaviour is deliberately untouched).
+    if (OPT(enabled)) visual_scale_unmap_point(window, &window->mouse_x, &window->mouse_y);
 }
 
 static void
@@ -3938,7 +3946,7 @@ render_frame_received(OSWindow *w) {
 void
 get_cocoa_key_equivalent(uint32_t key, int mods, char *cocoa_key, size_t key_sz, int *cocoa_mods) {
     memset(cocoa_key, 0, key_sz);
-    // Menu accelerators come from kitty.conf, i.e. they are named in post-remap
+    // Menu accelerators come from mist.conf, i.e. they are named in post-remap
     // terms. Invert the remap so the menu bar displays and triggers on the
     // physical key that now produces that modifier. Leaving cocoa_key empty
     // makes the caller skip this accelerator, which is what we want whenever the

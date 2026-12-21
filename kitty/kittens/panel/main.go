@@ -34,7 +34,7 @@ var CompleteKittyListenOn = complete_kitty_listen_on
 
 func GetQuickAccessKittyExe() (kitty_exe string, err error) {
 	if kitty_exe, err = filepath.EvalSymlinks(utils.KittyExe()); err != nil {
-		return "", fmt.Errorf("Failed to find path to the kitty executable, this kitten requires the kitty executable to function. The kitty executable or a symlink to it must be placed in the same directory as the kitten executable. Error: %w", err)
+		return "", fmt.Errorf("Failed to find path to the mist executable, this kitten requires the mist executable to function. The mist executable or a symlink to it must be placed in the same directory as the kitten executable. Error: %w", err)
 	}
 	if runtime.GOOS == "darwin" {
 		q := filepath.Join(filepath.Dir(filepath.Dir(kitty_exe)), "kitty-quick-access.app", "Contents", "MacOS", "kitty-quick-access")

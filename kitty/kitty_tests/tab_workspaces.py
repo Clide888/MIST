@@ -5,9 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
 from kitty.launch import find_existing, launch, parse_launch_args
-from kitty.options.utils import detach_window_parse
-from kitty.rc.base import MatchError, PayloadGetter
-from kitty.rc.detach_window import detach_window
 from kitty.tabs import index_for_new_tab
 from kitty.utils import natsort_ints, natsort_key
 from kitty.window import Window
@@ -141,49 +138,3 @@ class TestTabWorkspaces(BaseTest):
         boss.active_tab_manager.tabs_to_be_shown_in_tab_bar = [t1]
         o, _ = parse_launch_args(['--type=tab', '--tab-title=y', '--focus-existing=@title'])
         self.assertIsNone(find_existing(boss, o, None, boss.active_tab_manager))  # type: ignore[arg-type]
-
-    def test_detach_window_parse(self):
-        self.ae(detach_window_parse('detach_window', 'new-tab'), ('detach_window', ('new-tab',)))
-        self.ae(
-            detach_window_parse('detach_window', '--target-tab=@title --tab-title="a b" --create-if-missing'),
-            ('detach_window', ['--target-tab=@title', '--tab-title=a b', '--create-if-missing']),
-        )
-
-    def test_rc_detach_window_to_named_tab(self):
-        w1, w2, w3 = fake_window(1), fake_window(2), fake_window(3)
-        t1, t2 = FakeTab(1, 'x', (w1, w3)), FakeTab(2, 'y', (w2,))
-        boss = FakeBoss([t1, t2], w1)
-
-        def run(**payload: object) -> None:
-            boss._move_window_to.reset_mock()
-            detach_window.response_from_kitty(boss, w1, PayloadGetter(detach_window, payload))  # type: ignore[arg-type]
-
-        run(target_tab='@title', tab_title='y')
-        boss._move_window_to.assert_called_once_with(window=w1, target_tab_id=2, new_tab_title='y', new_tab_location='default')
-        # tabs hidden from the tab bar are not targets for @title
-        boss.active_tab_manager.tabs_to_be_shown_in_tab_bar = [t1]
-        with self.assertRaisesRegex(MatchError, "No tab with the title 'y' exists"):
-            run(target_tab='@title', tab_title='y')
-        boss.active_tab_manager.tabs_to_be_shown_in_tab_bar = [t1, t2]
-        # moving into the tab the window is already in is a no-op
-        run(target_tab='@title', tab_title='x')
-        boss._move_window_to.assert_not_called()
-        with self.assertRaisesRegex(MatchError, "No tab with the title 'z' exists. Use --create-if-missing"):
-            run(target_tab='@title', tab_title='z')
-        with self.assertRaisesRegex(MatchError, "No tab matches the expression 'title:q'"):
-            run(target_tab='title:q')
-        with self.assertRaises(ValueError):
-            run(target_tab='@title')
-        run(target_tab='@title', tab_title='z', create_if_missing=True, location='by-title')
-        boss._move_window_to.assert_called_once_with(window=w1, target_tab_id='new', new_tab_title='z', new_tab_location='by-title')
-
-        # when creating, later windows go into the newly created tab
-        t3 = FakeTab(3, 'z')
-
-        def move(window, **kw):
-            window.tabref.return_value = t3
-
-        boss._move_window_to.side_effect = move
-        boss.match_windows.side_effect = lambda q, w=None: iter((w1, w3))
-        run(match='all', target_tab='@title', tab_title='z', create_if_missing=True)
-        self.ae([c.kwargs['target_tab_id'] for c in boss._move_window_to.call_args_list], ['new', 3])

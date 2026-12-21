@@ -20,7 +20,7 @@
 // the slanted edges of the trail, so they look clean rather than jagged
 // (antialiasing).
 //
-// To use it, add the following to kitty.conf:
+// To use it, add the following to mist.conf:
 //     cursor_trail 1
 //     custom_shaders cursor-trail-motion-blur
 //
@@ -34,7 +34,7 @@
 //         var int MOTION_BLUR_SAMPLES 32
 //         shaders cursor-trail-motion-blur
 //     endgroup
-// and then use custom_shaders my-trail in kitty.conf.
+// and then use custom_shaders my-trail in mist.conf.
 
 import kitty_custom_shader_types;
 

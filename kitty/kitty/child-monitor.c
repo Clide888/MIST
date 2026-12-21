@@ -1097,7 +1097,12 @@ prepare_to_render_os_window(
         zero_at_ptr(cri);
         cri->x = TD.screen->cursor->x;
         cri->y = TD.screen->cursor->y;
-        if (send_cell_data_to_gpu(TD.vao_idx, TD.screen, os_window)) needs_render = true;
+        if (send_cell_data_to_gpu(TD.vao_idx, TD.screen, os_window, now)) needs_render = true;
+        if (OPT(typing_animation) && TD.screen->ta.anim_until > now) {
+            needs_render = true;
+            set_maximum_wait(TD.screen->ta.anim_until - now);
+            request_animation_frame(os_window);
+        }
         os_window->needs_layers = os_window->needs_layers || screen_needs_rendering_in_layers(os_window, NULL, TD.screen);
     }
     if (OPT(mouse_hide.hide_wait) > 0 && !is_mouse_hidden(os_window)) {
@@ -1110,7 +1115,9 @@ prepare_to_render_os_window(
     *num_visible_windows = 0;
     color_type first_window_bg = 0;
     bool progress_bar_visible = false;
-    os_window->needs_layers = os_window->needs_layers || (OPT(cursor_trail) && tab->cursor_trail.needs_render);
+    const bool trail_suppressed = tab->active_window < tab->num_windows && tab->windows[tab->active_window].render_data.screen &&
+                                  tab->windows[tab->active_window].render_data.screen->effects_excluded;
+    os_window->needs_layers = os_window->needs_layers || ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && !trail_suppressed && tab->cursor_trail.needs_render);
     for (unsigned int i = 0; i < tab->num_windows; i++) {
         Window *w = tab->windows + i;
 #define WD w->render_data
@@ -1188,11 +1195,17 @@ prepare_to_render_os_window(
                     set_maximum_wait(min_gap);
                 }
             }
-            if (send_cell_data_to_gpu(WD.vao_idx, WD.screen, os_window)) needs_render = true;
+            if (send_cell_data_to_gpu(WD.vao_idx, WD.screen, os_window, now)) needs_render = true;
+            // Mist typing animation: keep frames coming until the newest cell fade completes
+            if (OPT(typing_animation) && WD.screen->ta.anim_until > now) {
+                needs_render = true;
+                set_maximum_wait(WD.screen->ta.anim_until - now);
+                request_animation_frame(os_window);
+            }
             if (is_active_window) {
                 // After the upload: the drawn cursor column depends on its bidi maps
                 if (global_state.ime_used && os_window->is_focused) sync_ime_position_with_cursor(os_window, w);
-                if (OPT(cursor_trail)) {
+                if ((OPT(cursor_trail) || OPT(cursor_motion_fade)) && !WD.screen->effects_excluded) {
                     if (os_window->last_active_tab != os_window->active_tab && os_window->last_active_tab < os_window->num_tabs) {
                         carry_cursor_trail_to_tab(&tab->cursor_trail, &os_window->tabs[os_window->last_active_tab].cursor_trail);
                         os_window->cursor_blink_zero_time = now;
@@ -1221,7 +1234,12 @@ prepare_to_render_os_window(
             WindowRenderData *trd = &w->window_title_render_data;
             if (trd->screen && trd->geometry.bottom > trd->geometry.top && trd->geometry.right > trd->geometry.left) {
                 trd->screen->cursor_render_info.is_visible = false;
-                if (send_cell_data_to_gpu(trd->vao_idx, trd->screen, os_window)) needs_render = true;
+                if (send_cell_data_to_gpu(trd->vao_idx, trd->screen, os_window, now)) needs_render = true;
+                if (OPT(typing_animation) && trd->screen->ta.anim_until > now) {
+                    needs_render = true;
+                    set_maximum_wait(trd->screen->ta.anim_until - now);
+                    request_animation_frame(os_window);
+                }
             }
         }
     }
@@ -1328,6 +1346,9 @@ render_prepared_os_window(
     monotonic_t now) {
     Tab *tab = os_window->tabs + os_window->active_tab;
     setup_os_window_for_rendering(os_window, tab, NULL, true, now);
+    // Advance the smoothed visual scale first so borders, cells and chrome
+    // drawn below all use the same scale in this frame (idempotent).
+    update_visual_scale(os_window, now);
     BorderRects *br = &tab->border_rects;
 #define BORDER_ARGS active_window_bg, num_visible_windows, all_windows_have_same_bg, os_window
     draw_borders(br, 0, br->num_base_rects, BORDER_ARGS, NULL);
@@ -1356,7 +1377,7 @@ render_prepared_os_window(
                 draw_rounded_borders(br, 0, br->num_base_rects, BORDER_ARGS, NULL);
                 if (!active_window_is_floating) {
                     drew_cursor_trail = true;
-                    draw_cursor_trail_if_needed(tab, active_window);
+                    draw_cursor_trail_if_needed(tab, active_window, os_window);
                 }
             }
             // The rects of each floating window are contiguous, after the base rects
@@ -1382,12 +1403,12 @@ render_prepared_os_window(
                 draw_cells(trd, os_window, i == tab->active_window, true, false, NULL, w, now);
             if (is_active_window && w->float_z) {
                 drew_cursor_trail = true;
-                draw_cursor_trail_if_needed(tab, active_window);
+                draw_cursor_trail_if_needed(tab, active_window, os_window);
             }
         }
     }
     if (!drew_base_rounded_borders) draw_rounded_borders(br, 0, br->num_base_rects, BORDER_ARGS, NULL);
-    if (!drew_cursor_trail) draw_cursor_trail_if_needed(tab, active_window);
+    if (!drew_cursor_trail) draw_cursor_trail_if_needed(tab, active_window, os_window);
 #undef BORDER_ARGS
     setup_os_window_for_rendering(os_window, tab, active_window, false, now);
     if (global_state.thumbnail_callback.os_window == os_window->id) {
@@ -2588,7 +2609,7 @@ free_peer(Peer *peer) {
     }
 }
 
-#define KITTY_CMD_PREFIX "\x1bP@kitty-cmd{"
+#define MIST_CMD_PREFIX "\x1bP@mist-cmd{"
 
 static void
 queue_peer_message(ChildMonitor *self, Peer *peer) {
@@ -2624,8 +2645,8 @@ notify_on_peer_removal(ChildMonitor *self, const Peer *p) {
 static bool
 has_complete_peer_command(Peer *peer) {
     peer->read.command_end = 0;
-    if (peer->read.used > sizeof(KITTY_CMD_PREFIX) && memcmp(peer->read.data, KITTY_CMD_PREFIX, sizeof(KITTY_CMD_PREFIX) - 1) == 0) {
-        for (size_t i = sizeof(KITTY_CMD_PREFIX) - 1; i < peer->read.used - 1; i++) {
+    if (peer->read.used > sizeof(MIST_CMD_PREFIX) && memcmp(peer->read.data, MIST_CMD_PREFIX, sizeof(MIST_CMD_PREFIX) - 1) == 0) {
+        for (size_t i = sizeof(MIST_CMD_PREFIX) - 1; i < peer->read.used - 1; i++) {
             if (peer->read.data[i] == 0x1b && peer->read.data[i + 1] == '\\') {
                 peer->read.command_end = i + 2;
                 break;
