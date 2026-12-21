@@ -138,4 +138,3 @@ class TestTabWorkspaces(BaseTest):
         boss.active_tab_manager.tabs_to_be_shown_in_tab_bar = [t1]
         o, _ = parse_launch_args(['--type=tab', '--tab-title=y', '--focus-existing=@title'])
         self.assertIsNone(find_existing(boss, o, None, boss.active_tab_manager))  # type: ignore[arg-type]
-

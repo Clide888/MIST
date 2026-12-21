@@ -144,4 +144,3 @@ class TestFractionalResize(geometry_tests.BaseSplitGeometryTest):
             self.assertFalse(self.resize(tab, window_id, increment, horizontal))
         for fraction in (0, -1, 1.1, float('nan'), float('inf')):
             self.assertFalse(layout.modify_size_of_window_by_fraction(windows, 1, 0.1, True, fraction))
-
